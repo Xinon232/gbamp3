@@ -36,6 +36,7 @@
 #include "player.h"
 #include "gfx.h"
 #include "cover.h"
+#include "input.h"   /* 13.3: input_debounce in poll_keys */
 static unsigned le32p(const unsigned char *p){return (unsigned)p[0]|(unsigned)p[1]<<8|(unsigned)p[2]<<16|(unsigned)p[3]<<24;}
 volatile struct PlayerStats stats;
 /* Helix allocates 23848 bytes (8-byte rounded); the converter's MP3 decoder
@@ -89,9 +90,23 @@ static FAST __attribute__((optimize("O2"))) void feed16(void){
  }else for(unsigned j=0;j<16;j+=4){unsigned l=0,r=0;for(unsigned k=0;k<4;k++){unsigned p=(rd+j+k)&MASK;l|=(unsigned)(uint8_t)ringL[p]<<(8*k);r|=(unsigned)(uint8_t)ringR[p]<<(8*k);}R32(0x40000a0)=l;R32(0x40000a4)=r;}
  rd+=16;stats.consumed=rd;
 }
+static struct Debounce keys_db;   /* 13.3: contact bounce filtered (input.h) */
+/* A contact moved: debounce and latch (in ROM; rare). */
+/* EWRAM code: the sound interrupt calls it, also while the EZ-Flash Omega
+ * reads the card (its ROM is not mapped then). */
+static __attribute__((section(".ewram.keys_moved"),target("arm"),noinline)) unsigned keys_moved(unsigned raw){
+ uint16_t down=0;unsigned keys=input_debounce(&keys_db,(uint16_t)raw,ticks(),&down);
+ key_latched|=down;key_previous=keys;return keys;
+}
 static FAST unsigned poll_keys(void){
- unsigned keys=(~R16(0x4000130))&1023;
- key_latched|=keys&~key_previous;key_previous=keys;return keys;
+ unsigned raw=(~R16(0x4000130))&1023;
+ if(raw==keys_db.state&&raw==keys_db.raw)return raw;   /* nothing moved (fast RAM: every sound interrupt) */
+ return keys_moved(raw);
+}
+/* The debounced keys for the main loop's latches (interrupts off: the sound
+ * interrupt polls the same state). */
+static unsigned keys_now(void){
+ unsigned ime=R16(0x4000208);R16(0x4000208)=0;unsigned k=poll_keys();R16(0x4000208)=ime;return k;
 }
 void FAST player_poll_io(void){
  unsigned ime=R16(0x4000208);R16(0x4000208)=0;poll_keys();R16(0x4000208)=ime;
@@ -297,7 +312,7 @@ static void stop_at_block(void){
 static unsigned in_pump;
 static void pump_step(void);
 static void pump(void){
- input_poll((uint16_t)(~R16(0x4000130)&0x3ff));   /* long prefills must not swallow taps */
+ input_poll((uint16_t)keys_now());   /* long prefills must not swallow taps */
  if(stats.fatal||transition_end||in_pump)return;
  in_pump=1;pump_step();in_pump=0;
 }
@@ -795,7 +810,7 @@ static void queue_dir_ready(void){
 /* Called from long UI/library work: latch keys, decode only when the buffer
  * is getting low (4096 samples: 0.5 s of MP3 output, 93 ms at 44151 Hz). */
 static void service(unsigned low){
- input_poll((uint16_t)(~R16(0x4000130)&0x3ff));
+ input_poll((uint16_t)keys_now());
  for(unsigned k=0;k<2&&!stats.paused&&!stats.fatal&&!transition_end&&wr-rd<low;k++)pump();
 }
 void player_service(void){if(upd_on)upd_tick();service(stats.cache_audio?FILL:8192u);}   /* MP3: 0.25 s at 32768 Hz (v1.1) */
@@ -909,7 +924,7 @@ int main(void){R16(0x4000208)=0;R16(0x4000204)=0x40c0;R16(0x400010a)=0;R16(0x400
   }
   underrun_recover();
   if(!stats.paused&&wr-rd<FILL&&!stats.fatal)pump();
-  input_poll((uint16_t)(~R16(0x4000130)&0x3ff));
+  input_poll((uint16_t)keys_now());
   unsigned elapsed=new_frame();
   /* Audio first: while output is nearly drained the UI waits (keys stay
    * latched and the frame count keeps accumulating). */

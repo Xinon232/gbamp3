@@ -29,6 +29,18 @@ struct InputFrame {
  uint8_t rows[2],letters[2],pages[2];
  uint16_t elapsed;   /* video frames since the previous UI frame */
 };
+/* 13.3: contact bounce. A button's state follows the keypad at once when
+ * its contact had been quiet for INPUT_DEBOUNCE timer ticks (8 ms) before
+ * the change; a change that follows another within 8 ms (a contact opening
+ * and closing again) waits until the contact has been quiet for 8 ms. On a
+ * worn D-pad a bounce on release counted as a second press (13.2: about 1
+ * release in 16). Runs from the sound interrupt and the main loop
+ * (interrupts off); a clean press or release is seen without delay. */
+#define INPUT_DEBOUNCE 134218u   /* 8 ms at 16.78 MHz */
+struct Debounce { uint16_t state, raw; uint32_t moved[10]; };
+/* Called only when the keypad differs from d (the caller checks raw against
+ * state and raw first: the sound interrupt does that in fast RAM). */
+uint16_t input_debounce(struct Debounce *d,uint16_t raw,uint32_t now,uint16_t *went_down);
 void input_reset(uint16_t held_now);
 /* Record keys seen down between frames (called from long-running work). */
 void input_poll(uint16_t held);

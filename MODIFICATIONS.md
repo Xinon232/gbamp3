@@ -1,5 +1,21 @@
 # Modification record
 
+## 13.3 — halimj, 2026-11-22
+
+Based on 13.2. No third-party source changed.
+
+- Keys (`input.c`, `input.h`, `main.c`): `input_debounce` (lockout debounce:
+  a change is taken at once when the contact was quiet for 8 ms before it,
+  otherwise once it has been quiet for 8 ms). The sound interrupt's
+  `poll_keys` keeps only the "nothing moved" check in IWRAM (IWRAM end
+  unchanged); `keys_moved` and `input_debounce` are EWRAM code, because the
+  interrupt also runs while the EZ-Flash Omega reads the card (no ROM then).
+  The main loop's latches read the debounced keys (`keys_now`).
+- Tests: `tests/test_v133_debounce.c` (host; 13.2's key path counted about 1
+  bouncing release in 16 twice), `tests/test_v133_keys_during_reads_guest.py`
+  (keys moving every 2 frames during card reads; on the EZ-Flash Omega model
+  it fails when the debounce is in ROM).
+
 ## 13.2 — halimj, 2026-11-20
 
 Based on 13.1. No third-party source changed.

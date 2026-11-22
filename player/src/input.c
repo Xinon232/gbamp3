@@ -48,3 +48,16 @@ void input_frame(uint16_t held,unsigned elapsed,struct InputFrame *o){
   if((held&k)&&frames[b]>=INPUT_HOLD&&(before[b]<INPUT_HOLD||crossed(before[b],frames[b],INPUT_HOLD,INPUT_REPEAT))){o->repeat|=k;consumed|=k;}}
  previous=held;
 }
+#if defined(__arm__)
+/* In EWRAM: called from the sound interrupt (keys_moved), also while the
+ * EZ-Flash Omega reads the card and its ROM is not mapped. */
+__attribute__((section(".ewram.input_debounce"),target("arm"),noinline))
+#endif
+uint16_t input_debounce(struct Debounce *d,uint16_t raw,uint32_t now,uint16_t *went_down){
+ raw&=0x3ff;
+ for(int i=0;i<10;i++){uint16_t k=(uint16_t)(1u<<i);
+  int quiet=now-d->moved[i]>=INPUT_DEBOUNCE;   /* no contact change for 8 ms before this sample */
+  if((raw^d->raw)&k){d->moved[i]=now;d->raw^=k;}
+  if(((raw^d->state)&k)&&quiet){d->state^=k;if(raw&k)*went_down|=k;}}
+ return d->state;
+}
