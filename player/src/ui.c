@@ -530,7 +530,7 @@ static void draw_info(struct Screen *s){
 #define ABOUT_PAGES 8
 static const char *const about_titles[ABOUT_PAGES]={"About","Controls","License","MP3 decoder","SD card and files","Text and fonts","More credits","Secret Settings"};
 static const char *const about_pages[ABOUT_PAGES][8]={
- {"gbamp3 13.3","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
+ {"gbamp3 14.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
  {"Start: Options   Select: Settings","A: Open / Play   B: Back","L+R: Lock   Start: Unlock","Now Playing: Left / Right","tap: prev / next, hold: seek","Up / Down: Volume Boost level","Playlist: hold A + Up / Down","Search: Start + A B L R Up Down"},
  {"gbamp3 is free software under","the GNU GPL version 3 or later,","with an additional permission","for linking with the Helix MP3","decoder (see NOTICES.md).","Contact: halimj.itch.io","halimj.itch.io","Credits: next pages."},
  {"Helix MP3 decoder","Helix DNA Client technology","included. (c) 1995-2002","RealNetworks, Inc.","All rights reserved.","License: RPSL 1.0","By Jon Recker and Ken Cooke;","Arduino version: Phil Schatzmann"},
@@ -1510,6 +1510,139 @@ static void writer_screen_frame(struct Screen *s,const struct InputFrame *in){
   draw_field(ROW_Y,writer_text(),writer_caret());draw_writer_status();}
  else if(frame_count%8==0)draw_writer_status();
 }
+/* ---------- 14.0: the playing song in its list ---------- */
+/* B from Now Playing selects the playing song in the list the music plays
+ * from; R (a short press) in a song list selects it there (searching other
+ * lists), and on Home and the other lists that are not song lists opens the
+ * list the music plays from with the song selected. The song is shown in the
+ * middle of the list (as near as the ends allow). */
+/* The first n bytes of a and b compared (the runtime has no such function). */
+static int prefix_cmp(const char *a,const char *b,size_t n){for(size_t i=0;i<n;i++){unsigned char x=(unsigned char)a[i],y=(unsigned char)b[i];if(x!=y)return x<y?-1:1;if(!x)return 0;}return 0;}
+static const char *last_slash(const char *p){const char *r=0;for(;*p;p++)if(*p=='/')r=p;return r;}
+static int song_list(const struct Screen *s){return s->type==T_SONGS||s->type==T_FOLDER||s->type==T_PLAYLIST||s->type==T_SEARCH;}
+/* Whether s shows exactly the songs the queue plays (its source list). */
+static int is_queue_list(const struct Screen *s){
+ const struct QueueSource *q=queue_source();
+ if(s->type==T_SONGS||s->type==T_SEARCH){
+  if(s->type==T_SEARCH&&s->p2)return q->kind==QUEUE_WORDS&&q->perm==(uint8_t)s->p0&&q->start==s->p1&&q->playlist==s->p3&&q->count==s->count&&q->generation==library_generation();
+  return q->kind==QUEUE_LIBRARY&&q->perm==(uint8_t)s->p0&&q->start==s->p1&&q->count==s->count&&q->generation==library_generation();}
+ if(s->type==T_FOLDER)return q->kind==QUEUE_FOLDER&&!strcmp(q->text,s->path);
+ if(s->type==T_PLAYLIST)return q->kind==QUEUE_PLAYLIST&&q->playlist==s->p0;
+ return 0;
+}
+/* Row i of s shows the playing song (its play mark). */
+static int row_playing(const struct Screen *s,uint32_t i){
+ char t[2];uint8_t f=0;unsigned k=0;if(i>=s->count)return 0;row(s,i,t,sizeof(t),&f,&k);return (f&F_PLAY)!=0;
+}
+/* Row of playlist entry e on screen s, or -1 when that entry is hidden. */
+static int64_t pl_row_of(const struct Screen *s,uint32_t e){
+ uint32_t before=0;
+ if(s->p0==pl_hide_id)for(unsigned k=0;k<pl_hide_n;k++){if(pl_hide[k]==e)return -1;if(pl_hide[k]<e)before++;}
+ return (int64_t)e-before+(add_top()?1:0);
+}
+/* The queue's current song as a row of s (s is the queue's list), or -1. */
+static int64_t queue_row(const struct Screen *s){
+ if(queue_on_overlay())return -1;
+ uint32_t x=queue_index();int64_t r=-1;
+ if(s->type==T_SONGS||s->type==T_SEARCH)r=x;
+ else if(s->type==T_FOLDER)r=(int64_t)dir_count()+x;
+ else if(s->type==T_PLAYLIST)r=pl_row_of(s,x);
+ return r>=0&&(uint64_t)r<s->count&&row_playing(s,(uint32_t)r)?r:-1;
+}
+/* Searches s for the playing song (lists that are not the queue's). */
+static int64_t find_row(const struct Screen *s){
+ const struct NowPlaying *np=player_now();
+ if(s->type==T_SONGS||s->type==T_SEARCH){
+  uint32_t id,x;if(library_find(np->path,&id))return -1;
+  for(uint32_t i=0;i<s->count;i++){if(!(i&63))player_service();if(!list_song_id(s,i,&x)&&x==id)return i;}
+  return -1;}
+ if(s->type==T_FOLDER){
+  const char *slash=last_slash(np->path);if(!slash)return -1;
+  size_t n=(size_t)(slash-np->path);if(strlen(s->path)!=n||memcmp(s->path,np->path,n))return -1;   /* another folder */
+  unsigned d=dir_count();int c=folder_count(&songs);if(c<=0)return -1;
+  /* A sorted folder keeps every entry's folded key in memory: binary
+   * search, then read only the names with the song's key (2000 songs:
+   * a few card reads instead of 2000). Unsorted: every name. */
+  static char want[META_TITLE],k[META_TITLE];
+  fold_key(want,sizeof(want),slash+1);
+  if(want[0]&&!folder_key(&songs,0,k,sizeof(k))){
+   unsigned lo=0,hi=(unsigned)c,ok=1;
+   while(lo<hi){unsigned mid=lo+(hi-lo)/2;if(folder_key(&songs,mid,k,sizeof(k))){ok=0;break;}
+    if(prefix_cmp(k,want,strlen(k))<0)lo=mid+1;else hi=mid;}
+   if(ok){
+    for(unsigned i=lo;i<(unsigned)c;i++){
+     if(folder_key(&songs,i,k,sizeof(k))||prefix_cmp(k,want,strlen(k))>0)break;   /* past the song's key */
+     player_service();
+     if(!folder_name(&songs,i,name_buf,sizeof(name_buf))&&!strcmp(name_buf,slash+1))return (int64_t)d+i;}
+    return -1;}
+  }
+  for(int i=0;i<c;i++){if(!(i&15))player_service();if(!folder_name(&songs,(unsigned)i,name_buf,sizeof(name_buf))&&!strcmp(name_buf,slash+1))return (int64_t)d+i;}
+  return -1;}
+ if(s->type==T_PLAYLIST){
+  unsigned n=playlist_length(s->p0);
+  for(unsigned e=0;e<n;e++){if(!(e&15))player_service();if(!playlist_entry_quick(s->p0,e,&entry)&&entry.path[0]&&!strcmp(entry.path,np->path))return pl_row_of(s,e);}
+  return -1;}
+ return -1;
+}
+/* Selects row r of s, shown in the middle of the list where it can be. */
+static void select_middle(struct Screen *s,uint32_t r){
+ unsigned v=rows_visible(s);s->sel=r;
+ if(s->count<=v)s->top=0;
+ else{uint32_t t=r>v/2?r-v/2:0;if(t>s->count-v)t=s->count-v;s->top=t;}
+ invalidate_rows();redraw();
+}
+static int something_playing(void){const struct NowPlaying *np=player_now();return player_loaded()&&np->valid;}
+/* B from Now Playing: back to the list, on the playing song when the list
+ * is the one the music plays from (no search: B never waits). */
+static void back_from_now_playing(void){
+ pop();struct Screen *s=top();
+ if(!song_list(s)||!something_playing()||!is_queue_list(s))return;
+ int64_t r=queue_row(s);if(r>=0)select_middle(s,(uint32_t)r);
+}
+/* R in a song list: the playing song in this list. */
+static void jump_in_list(struct Screen *s){
+ if(!something_playing()){flash("Nothing playing");return;}
+ int64_t r=is_queue_list(s)?queue_row(s):-1;
+ if(r<0)r=find_row(s);
+ if(r<0){flash("Not in this list");return;}
+ select_middle(s,(uint32_t)r);
+}
+/* Title of a library range as a list: the album, artist or genre its first
+ * and last songs share, else "Songs". */
+static const char *range_title(const struct QueueSource *q){
+ static char t[PLAYLIST_NAME];static struct LibSong last;uint32_t a,b;
+ unsigned kind=q->perm==PERM_ALBUM?GROUP_ALBUMS:q->perm==PERM_GENRE?GROUP_GENRES:q->perm==PERM_ARTIST?GROUP_ARTISTS:0xff;
+ if(kind==0xff||!q->count||library_perm(q->perm,q->start,&a)||library_perm(q->perm,q->start+q->count-1,&b)||library_song(b,&last)||library_song(a,&song))return "Songs";
+ const char *x=group_name(kind,&song);unsigned n=strlen(x);if(n>=sizeof(t))n=sizeof(t)-1;memcpy(t,x,n);t[n]=0;
+ return strcmp(t,group_name(kind,&last))?"Songs":t;
+}
+/* R on Home and the other lists that are not song lists: the list the music
+ * plays from, with the song selected. B goes back to where R was pressed. */
+static void open_playing_list(void){
+ if(!something_playing()){flash("Nothing playing");return;}
+ if(queue_on_overlay()){flash("Play Next song");return;}
+ const struct QueueSource *q=queue_source();struct Screen *n=0;
+ if(q->kind==QUEUE_WORDS){flash("Started from Search");return;}
+ if(q->kind==QUEUE_LIBRARY&&q->generation==library_generation()){
+  unsigned all=(q->perm==PERM_TITLE||q->perm==PERM_FILE)&&q->start==0&&q->count==library_count();
+  const char *t=all?"Songs":range_title(q);
+  n=push(T_SONGS,t);n->p0=q->perm;n->p1=q->start;n->count=q->count;if(all)n->aux=1;}
+ else if(q->kind==QUEUE_FOLDER){
+  const char *t=last_slash(q->text);t=!strcmp(q->text,"0:/gbamp3")||!t?"Folders":t+1;
+  static char title[PLAYLIST_NAME];unsigned k=strlen(t);if(k>=sizeof(title))k=sizeof(title)-1;memcpy(title,t,k);title[k]=0;
+  n=push(T_FOLDER,title);memcpy(n->path,q->text,STORAGE_PATH);}
+ else if(q->kind==QUEUE_PLAYLIST){
+  for(unsigned k=0;k<playlist_count();k++){uint32_t id;if(!playlist_info(k,&id,name_buf)&&id==q->playlist){n=push(T_PLAYLIST,name_buf);n->p0=id;break;}}}
+ if(!n){flash("Not in a list");return;}
+ enter(n);
+ int64_t r=is_queue_list(n)?queue_row(n):-1;
+ if(r<0)r=find_row(n);
+ if(r>=0)select_middle(n,(uint32_t)r);else{ensure_visible(n);redraw();}
+}
+static void r_pressed(struct Screen *s){
+ if(song_list(s)&&s->type!=T_SEARCH)jump_in_list(s);   /* Search: R types (its own screen) */
+ else if(s->type==T_HOME||s->type==T_GROUPS||s->type==T_ARTIST||s->type==T_PLAYLISTS)open_playing_list();
+}
 static void ui_frame_body(const struct InputFrame *in);
 /* v1.5 test telemetry (fields unused before): screen type | letter box << 8,
  * selection, top row, first byte of the box label. */
@@ -1553,7 +1686,7 @@ static void ui_frame_body(const struct InputFrame *in){
  else if(in->tap&KEY_SELECT)open_settings();
  else if(s->type==T_NOW){
   if(in->tap&KEY_A)player_toggle();
-  if(in->tap&KEY_B)pop();
+  if(in->tap&KEY_B)back_from_now_playing();   /* 14.0 */
   if(in->tap&KEY_LEFT)player_prev();
   if(in->tap&KEY_RIGHT)player_next();
   if(in->repeat&KEY_LEFT)player_seek(-10);   /* v2.1.1: 10 s steps (5 s before) */
@@ -1583,6 +1716,7 @@ static void ui_frame_body(const struct InputFrame *in){
   else if((in->tap&KEY_A)&&!options_changed)activate(s);
   else if(in->tap&KEY_B){if(depth>1)pop();}
   else if(in->tap&KEY_START)on_start(s);
+  else if(in->tap&KEY_R)r_pressed(s);   /* 14.0 */
  }
  s=top();
  if(full_dirty){full_dirty=0;

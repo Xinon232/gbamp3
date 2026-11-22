@@ -1,5 +1,23 @@
 # Modification record
 
+## 14.0 — halimj, 2026-11-22
+
+Based on 13.3. No third-party source changed.
+
+- `ui.c`: B from Now Playing (`back_from_now_playing`) selects the playing
+  song when the list below is the queue's list (`is_queue_list`; row from
+  `queue_index()`, checked with the row's play mark). R (`r_pressed`): in a
+  song list `jump_in_list` (the queue's list directly, others searched by
+  `find_row`: library lists by record id via `library_find`, a folder by file
+  name: a sorted folder by binary search over its folded keys in memory, then the few names with that key; a playlist by path); on Home, Artists, Albums, Genres, an artist and
+  the playlist list `open_playing_list` pushes the queue's list (library
+  range titled by the album, artist or genre its first and last songs share,
+  else Songs; a folder; a playlist). `select_middle` centres the selection.
+  Messages through `flash()`. Search and naming screens keep R.
+- Tests: `tests/test_v14_playing_song_guest.py`; `tests/measure_v14_jump.py`
+  (2000 songs, the last one playing: R in Songs 17 refreshes, in the folder
+  7, R on Home opening the folder 108, most of it reading the folder).
+
 ## 13.3 — halimj, 2026-11-22
 
 Based on 13.2. No third-party source changed.

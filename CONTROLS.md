@@ -2,7 +2,7 @@
 
 Made by halimj, (C) 2026. halimj.itch.io.
 
-gbamp3 13.3: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
+gbamp3 14.0: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
 
 Put MP3 files, .gac caches and folders beneath /gbamp3 on the SD card. MP3 needs no conversion. GAC caches are prepared on a PC with the supplied converter (see CACHE.md). The GBA changes song files only when you ask it to (Rename, Delete or Convert, all Off unless switched on in Secret Settings); otherwise it writes only its own library, playlist and settings files in its folder /gbamp3/GBAMP3.SYS (visible on a PC; Folders and Update Library leave it out). No demo music is embedded.
 
@@ -14,6 +14,7 @@ For everyone who wants to start listening right away, here are the basics:
 - Start gbamp3 from your flashcart, press SELECT and choose Update Library: gbamp3 reads the tags and album covers of all your songs. Run it again after adding new music. (Folders on Home works even before that.)
 - Up / Down choose, A opens or plays, B goes back. Home lists Now Playing, Playlists, Folders, Search, Artists, Albums, Genres and Songs.
 - Now Playing: A play / pause, Left / Right previous / next song (hold: seek), START Song Options.
+- Lost the playing song in a long list? Press R: the list jumps to it. On Home, R opens the list the music plays from.
 - SELECT opens Settings from almost any screen: Playback Mode (Normal, Repeat All, Repeat One, Shuffle), Update Library, Output (Stereo / Mono), Volume Boost.
 - MP3 plays without conversion and sounds best with Output: Mono. For the best sound, also in stereo, convert your songs to GAC on a PC.
 - L+R locks the buttons: the screen goes black and the music keeps playing. Hold START for 1 second to unlock.
@@ -33,7 +34,8 @@ It is highly recommended to read the rest of this PDF: it explains every screen,
 
 - Up / Down: move the selection (hold to repeat). A fresh press wraps: Up on the first entry goes to the last (on Home: from Now Playing to Songs), Down on the last goes to the first. Holding Up / Down stops at the ends.
 - A: open the selected entry, or play the selected song. A acts when released. A on the song with the play mark (the one that is playing or paused) opens Now Playing and continues it instead of starting it again.
-- B: back one screen. B on Home does nothing.
+- B: back one screen. B on Home does nothing. B from Now Playing into the list the music plays from selects the playing song (14.0).
+- R (a short press): the playing song (14.0). In a song list (Songs, an album, an artist's or genre's songs, a folder, a playlist) the song is selected, in the middle of the list (as near as the ends allow); a list the music does not play from is searched (2000 songs: under 0.3 s; measured on the emulator). On Home, Artists, Albums, Genres, an artist's screen and the playlist list, R opens the list the music plays from (an album, a folder, a playlist, all Songs) with the song selected (a large folder is read first, as when it is opened from Folders: 2000 songs about 2 s); B goes back to where R was pressed. When there is nothing to show, a message at the bottom says why for 1.5 s and nothing else changes: Nothing playing, Not in this list, Play Next song (a Play Next song plays), Started from Search (a title-word search: its results are shown only in Search; the results of other searches open as a list), Not in a list (a song played on its own from Song Options). In Search and while naming, R types as before.
 - START: Song Options for the song under the cursor, in any song list (Songs, an album, a genre, a folder, a playlist, search results); in Now Playing, for the song that is playing. On the playlist list START opens Playlist Options; on Artists, Albums, Genres (and an artist's albums) it opens the options of that artist, album or genre; on a folder in Folders, Folder Options. START does nothing on other screens.
 - SELECT: Settings, from any screen except Search and naming a playlist (there SELECT types).
 - L+R together: lock. The screen goes black, music keeps playing and every button is ignored until START is held 1 s (pressed once with Secret Settings' Hold START to unlock Off), which returns to the same screen; that START press does nothing else, and buttons stay inactive until all are released. Lock is not available while typing in Search or a name.
@@ -56,7 +58,7 @@ It is highly recommended to read the rest of this PDF: it explains every screen,
 Songs, Artists, Albums, Genres, an artist's or album's list, Folders, playlists and the playlist list (short menus such as Home and Settings stay as above):
 - Holding Up / Down repeats from 0.4 s at 7.5 rows per second, the same with any music: the fastest the heaviest MP3 allows while the music keeps its full buffer. The screen shows every step whole (no half-moved rows).
 - Left / Right: the list moves one page (8 rows) back / forward and the cursor stays on its row of the screen; holding repeats (2 pages per second). On the first / last page they do nothing.
-- Alphabetical lists (Songs, a genre's songs, Artists, Albums, an artist's albums, Folders): hold L and press Up / Down (or hold them: 2 letters per second) to jump to the first entry of the previous / next letter, shown on the top row (near the end of the list as high as the list allows). Letters without entries are skipped; accented letters count as the base letter, digits and symbols as #, Unknown entries as ?. A fresh press on the first / last letter wraps. L + Left / Right and L or R alone do nothing; L + R still locks.
+- Alphabetical lists (Songs, a genre's songs, Artists, Albums, an artist's albums, Folders): hold L and press Up / Down (or hold them: 2 letters per second) to jump to the first entry of the previous / next letter, shown on the top row (near the end of the list as high as the list allows). Letters without entries are skipped; accented letters count as the base letter, digits and symbols as #, Unknown entries as ?. A fresh press on the first / last letter wraps. L + Left / Right and L alone do nothing; R alone selects the playing song (Buttons everywhere); L + R still locks.
 - Letter box (Secret Settings > Letter Box; Off by default): a dark box in the middle of the list shows the letter. On: while L is held, while Up / Down has been held for 1.5 s or pages repeat, and for 0.6 s after a wrap. Only L+DPAD: only while L is held and Up / Down steps by letter. It fades out (0.2 s) 0.6 s after fast movement stops, and when L is released or after a single step. The letter steps work with every setting.
 - With Show songs as: File Names (Settings), song lists show file names without .mp3 / .gac, and the Songs list is in file-name order (letters follow the file names). Folders always show file names; Now Playing, Song Info and Search's fields are unchanged.
 
@@ -67,7 +69,7 @@ Songs, Artists, Albums, Genres, an artist's or album's list, Folders, playlists 
 - Left / Right tap: previous / next song. Previous restarts the song when more than 3 seconds have played, and restarts the first song of the list. Right on the last song wraps to the first.
 - Left / Right hold: seek 10 seconds back / forward after half a second, then every 0.3 seconds while held.
 - Up / Down (Volume Boost on in Settings): raise / lower the boost one step per press: 0, +3, +6, +9 dB. Holding does not repeat and the level stops at 0 and +9 dB. With Volume Boost off, Up / Down do nothing here. The new level applies to newly decoded music: heard within about 0.4 s for GAC, 1 s for MP3 (paused: after resuming).
-- START: Song Options. SELECT: Settings (Playback Mode is its first row). B: back.
+- START: Song Options. SELECT: Settings (Playback Mode is its first row). B: back; into the list the music plays from, on the playing song (14.0).
 - With nothing selected the screen reads No song selected.
 
 ## Playback modes and the queue
@@ -191,7 +193,7 @@ Host tests run the production library, folder, queue, playlist, settings and tex
 
 ## About / licence
 
-gbamp3 13.3. Copyright (C) 2026 halimj. halimj.itch.io.
+gbamp3 14.0. Copyright (C) 2026 halimj. halimj.itch.io.
 
 gbamp3 is free software, licensed under the GNU General Public License version 3 or later (GPL-3.0-or-later), with an additional permission for linking with the Helix MP3 decoder (the text is in NOTICES.md). The Helix MP3 decoder is licensed under the RealNetworks Public Source License 1.0. No warranty: gbamp3 is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY.
 
