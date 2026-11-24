@@ -305,6 +305,10 @@ static int is_list(const struct Screen *s){return s->type!=T_NOW&&s->type!=T_ABO
 static int conv_question(const struct Screen *s){return s->type==T_CONFIRM&&s->aux==2;}
 static int row_y0(const struct Screen *s){return s->type==T_SEARCH?ROW_Y+ROW_H+1:conv_question(s)?ROW_Y+3*ROW_H+4:ROW_Y;}
 static unsigned rows_visible(const struct Screen *s){return s->type==T_SEARCH?ROWS-1:conv_question(s)?2:ROWS;}
+/* 15.0: "every row" of s: Search shows 7 (its field takes the top row). Its
+ * paging, wrap and fast moves set 0xff (8 rows) before 15.0: the 8th was never
+ * painted, so the screen was never shown again until it was fully redrawn. */
+static unsigned all_rows(const struct Screen *s){return (1u<<rows_visible(s))-1;}
 
 /* Page cache for the visible rows. */
 static struct {const struct Screen *owner;uint32_t top,gen;unsigned valid;char text[ROWS][META_TITLE];uint8_t flag[ROWS];unsigned key[ROWS];} rc;
@@ -383,6 +387,7 @@ static const char *empty_text(const struct Screen *s){
 static void draw_rows(struct Screen *s){
  /* v1.8: behind the blank of a mode change (leaving Now Playing) every row
   * is painted now, the music topped up between rows. */
+ row_dirty&=all_rows(s);   /* 15.0: a row the screen does not show is never painted (it would hold the screen back for good) */
  unsigned blank=gfx_blanked(),done=0,most=blank||player_read_ahead_ok()?ROWS:ROWS_PER_FRAME;
  for(unsigned r=0;r<rows_visible(s)&&done<most;r++)if(row_dirty&(1u<<r)){row_dirty&=~(1u<<r);draw_row(s,r);done++;if(blank)player_service_floor();}
 }
@@ -530,7 +535,7 @@ static void draw_info(struct Screen *s){
 #define ABOUT_PAGES 8
 static const char *const about_titles[ABOUT_PAGES]={"About","Controls","License","MP3 decoder","SD card and files","Text and fonts","More credits","Secret Settings"};
 static const char *const about_pages[ABOUT_PAGES][8]={
- {"gbamp3 14.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
+ {"gbamp3 15.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
  {"Start: Options   Select: Settings","A: Open / Play   B: Back","L+R: Lock   Start: Unlock","Now Playing: Left / Right","tap: prev / next, hold: seek","Up / Down: Volume Boost level","Playlist: hold A + Up / Down","Search: Start + A B L R Up Down"},
  {"gbamp3 is free software under","the GNU GPL version 3 or later,","with an additional permission","for linking with the Helix MP3","decoder (see NOTICES.md).","Contact: halimj.itch.io","halimj.itch.io","Credits: next pages."},
  {"Helix MP3 decoder","Helix DNA Client technology","included. (c) 1995-2002","RealNetworks, Inc.","All rights reserved.","License: RPSL 1.0","By Jon Recker and Ken Cooke;","Arduino version: Phil Schatzmann"},
@@ -630,21 +635,21 @@ static void move_sel(struct Screen *s,int d){
  ensure_visible(s);marquee_reset();
  if(s->top!=oldtop){
   if(scroll_one(s,oldtop))row_dirty|=(1u<<(old-s->top))|(1u<<(s->sel-s->top));
-  else{full_dirty=s->type!=T_SEARCH?1:0;if(s->type==T_SEARCH){invalidate_rows();cache_page(s);row_dirty=0xff;}}
+  else{full_dirty=s->type!=T_SEARCH?1:0;if(s->type==T_SEARCH){invalidate_rows();cache_page(s);row_dirty=all_rows(s);}}
  }
  else row_dirty|=(1u<<(old-s->top))|(1u<<(s->sel-s->top));
 }
 static void page_sel(struct Screen *s,int d){
  if(!s->count)return;unsigned v=rows_visible(s);
  if(d<0)s->sel=s->sel>v?s->sel-v:0;else s->sel=s->sel+v<s->count?s->sel+v:s->count-1;
- ensure_visible(s);marquee_reset();invalidate_rows();cache_page(s);row_dirty=0xff;
+ ensure_visible(s);marquee_reset();invalidate_rows();cache_page(s);row_dirty=all_rows(s);
 }
 /* Up on the first row goes to the last, Down on the last to the first. */
 static void jump_sel(struct Screen *s,uint32_t to){
  uint32_t old=s->sel,oldtop=s->top;if(!s->count||old==to)return;
  s->sel=to;ensure_visible(s);marquee_reset();
  if(s->top==oldtop)row_dirty|=(1u<<(old-s->top))|(1u<<(s->sel-s->top));
- else{invalidate_rows();cache_page(s);row_dirty=0xff;}
+ else{invalidate_rows();cache_page(s);row_dirty=all_rows(s);}
 }
 /* ---------- v1.5 long lists: speed-up, pages, letter mode, letter box ----------
  * Long lists (Songs, group lists, Folders, playlists) get the hold speed-up
@@ -842,7 +847,7 @@ static void search_update(struct Screen *s){
  s->sel=0;s->top=0;
  unsigned n=strlen(writer_text());if(n>63)n=63;memcpy(search_query,writer_text(),n);search_query[n]=0;
  if(!!old_count!=!!s->count)search_clear=1;
- if(!reuse||old_top){marquee_reset();invalidate_rows();cache_page(s);row_dirty=0xff;return;}
+ if(!reuse||old_top){marquee_reset();invalidate_rows();cache_page(s);row_dirty=all_rows(s);return;}
  /* Compare the actual displayed identity, text and flags, not just the range:
   * a longer query often resolves to exactly the same visible songs. */
  unsigned selected_changed=0;

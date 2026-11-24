@@ -1,5 +1,19 @@
 # Modification record
 
+## 15.0 — halimj, 2026-11-24
+
+Based on 14.0. No third-party source changed.
+
+- `ui.c`: Search shows 7 rows (its field is the top row), but paging,
+  the wrap and the full repaint after a fast move or a new query marked 8
+  (`row_dirty = 0xff`); the 8th was never painted and a list screen is shown
+  only once all its rows are, so Search's screen was never shown again until
+  it was fully redrawn. `all_rows()` marks the rows a screen shows, and
+  `draw_rows` drops marks beyond them. Test:
+  `tests/test_v15_search_freeze_guest.py` (paging with the music paused,
+  START + Down held with a 320 kbps MP3 playing: every A / B tap typed and
+  shown; 14.0: typed, 0 of 24 shown).
+
 ## 14.0 — halimj, 2026-11-22
 
 Based on 13.3. No third-party source changed.
