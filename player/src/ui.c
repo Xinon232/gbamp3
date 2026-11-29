@@ -269,11 +269,12 @@ static void row(const struct Screen *s,uint32_t i,char *out,unsigned cap,uint8_t
   case T_SECRET:{static const char *const types[]={"Show Songs: MP3 + GAC","Show Songs: only MP3","Show Songs: only GAC"};
    t=s->p0==i?"Sure?":i==0?(player_menus()->enabled&MENU_ORDER_ON?"Reorder menus (A+DPAD): On":"Reorder menus (A+DPAD): Off"):
    i==1?(player_auto_update()?"Auto-update library: On":"Auto-update library: Off"):
-   i==2?types[player_song_types()]:i==3?(player_letter_box()==1?"Letter Box: On":player_letter_box()==2?"Letter Box: Only L+DPAD":"Letter Box: Off"):
-   i==4?(player_file_ops()&1?"Rename files: On":"Rename files: Off"):i==5?(player_file_ops()&2?"Delete files: On":"Delete files: Off"):
-   i==6?(player_conversion()==1?"Conversion: MP3>GAC":player_conversion()==2?"Conversion: GAC>MP3":"Conversion: Off"):
-   i==7?(player_hold_unlock()?"Hold START to unlock: On":"Hold START to unlock: Off"):
-   i==8?(player_cover_scan()?"Album cover long scan: On":"Album cover long scan: Off"):
+   i==2?types[player_song_types()]:
+   i==3?(player_folder_tracks()?"Folder order: Track number":"Folder order: Name"):
+   i==4?(player_folder_ext()?"Folder file extension: On":"Folder file extension: Off"):
+   i==5?(player_file_ops()&1?"Rename files: On":"Rename files: Off"):i==6?(player_file_ops()&2?"Delete files: On":"Delete files: Off"):
+   i==7?(player_conversion()==1?"Conversion: MP3>GAC":player_conversion()==2?"Conversion: GAC>MP3":"Conversion: Off"):
+   i==8?(player_hold_unlock()?"Hold START to unlock: On":"Hold START to unlock: Off"):
    i==9?"Delete configuration":"Delete library index";break;}
   case T_CONFIRM:t=i?"Yes":"No";break;
   case T_SONGS:case T_SEARCH:{uint32_t id;
@@ -285,7 +286,9 @@ static void row(const struct Screen *s,uint32_t i,char *out,unsigned cap,uint8_t
   case T_FOLDER:{unsigned d=dir_count();
    if(i<d){if(folder_name(&dirs,i,name_buf,sizeof(name_buf))){t="?";break;}*flag=F_FOLDER;t=name_buf;break;}
    if(folder_name(&songs,i-d,name_buf,sizeof(name_buf))){t="?";break;}
-   static char full[STORAGE_PATH];if(folder_join(full,s->path,name_buf))*key=storage_key(full);t=name_buf;break;}
+   static char full[STORAGE_PATH];if(folder_join(full,s->path,name_buf))*key=storage_key(full);t=name_buf;
+   if(!player_folder_ext()){unsigned n=strlen(name_buf);if(n>4&&name_buf[n-4]=='.')name_buf[n-4]=0;}   /* 16.0: only .mp3 / .gac are listed */
+   break;}
   case T_PLAYLISTS:case T_ADDTO:
    if(sep_row(s,i,player_new_playlist_top()))*flag|=F_SEP;
    if(i==new_row(s)){t="+ New Playlist";break;}
@@ -535,7 +538,7 @@ static void draw_info(struct Screen *s){
 #define ABOUT_PAGES 8
 static const char *const about_titles[ABOUT_PAGES]={"About","Controls","License","MP3 decoder","SD card and files","Text and fonts","More credits","Secret Settings"};
 static const char *const about_pages[ABOUT_PAGES][8]={
- {"gbamp3 15.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
+ {"gbamp3 16.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
  {"Start: Options   Select: Settings","A: Open / Play   B: Back","L+R: Lock   Start: Unlock","Now Playing: Left / Right","tap: prev / next, hold: seek","Up / Down: Volume Boost level","Playlist: hold A + Up / Down","Search: Start + A B L R Up Down"},
  {"gbamp3 is free software under","the GNU GPL version 3 or later,","with an additional permission","for linking with the Helix MP3","decoder (see NOTICES.md).","Contact: halimj.itch.io","halimj.itch.io","Credits: next pages."},
  {"Helix MP3 decoder","Helix DNA Client technology","included. (c) 1995-2002","RealNetworks, Inc.","All rights reserved.","License: RPSL 1.0","By Jon Recker and Ken Cooke;","Arduino version: Phil Schatzmann"},
@@ -662,7 +665,7 @@ static int alpha_list(struct Screen *s){
  /* By title (a genre's songs too); v1.6 with File Names: the Songs list in file-name order. */
  if(s->type==T_SONGS)return player_song_files()?s->p0==PERM_FILE:s->p0==PERM_TITLE||s->p0==PERM_GENRE;
  if(s->type==T_GROUPS)return 1;
- if(s->type==T_FOLDER)return folder_sorted(&dirs)&&folder_sorted(&songs);
+ if(s->type==T_FOLDER)return folder_sorted(&dirs)&&folder_sorted(&songs)&&!folder_by_track(&songs);   /* 16.0: songs by track: no letters */
  return 0;
 }
 /* Letter group of a sort field: the first folded letter. Digits and
@@ -1303,14 +1306,15 @@ static void open_settings(void){
  struct Screen *n=push(T_SETTINGS,"Settings");open_screen(n);
 }
 /* Secret Settings rows: 0 Reorder menus, 1 Auto-update library (v1.5),
- * 2 Show Songs, 3 Letter Box (v1.8), 4 Rename files, 5 Delete files
- * (v1.9), 6 Conversion (v2.0), 7 Hold START to unlock (v2.2), 8 Album
- * cover long scan (12.0), 9 Delete configuration, 10 Delete library index.
+ * 2 Show Songs, 3 Folder order, 4 Folder file extension (16.0; Letter Box
+ * and Album cover long scan are no settings any more), 5 Rename files,
+ * 6 Delete files (v1.9), 7 Conversion (v2.0), 8 Hold START to unlock (v2.2),
+ * 9 Delete configuration, 10 Delete library index.
  * p0 = the row asking "Sure?", SECRET_NONE when none; p1 =
  * Show Songs when the screen opened (a change runs Update Library on B). */
 #define SECRET_NONE 15
 static void secret_activate(struct Screen *s,uint32_t i){
- if(i<9){if(i==0)player_menu_toggle();else if(i==1)player_auto_update_toggle();else if(i==2)player_song_types_next();else if(i==3)player_letter_box_toggle();else if(i==6)player_conversion_toggle();else if(i==7)player_hold_unlock_toggle();else if(i==8)player_cover_scan_toggle();else player_file_ops_toggle(i==4?1u:2u);
+ if(i<9){if(i==0)player_menu_toggle();else if(i==1)player_auto_update_toggle();else if(i==2)player_song_types_next();else if(i==3)player_folder_tracks_toggle();else if(i==4)player_folder_ext_toggle();else if(i==7)player_conversion_toggle();else if(i==8)player_hold_unlock_toggle();else player_file_ops_toggle(i==5?1u:2u);
   invalidate_rows();cache_page(s);row_dirty|=1u<<(s->sel-s->top);}
  else if(s->p0!=i){s->p0=i;invalidate_rows();cache_page(s);row_dirty|=1u<<(s->sel-s->top);}
  else{
@@ -1565,22 +1569,11 @@ static int64_t find_row(const struct Screen *s){
   const char *slash=last_slash(np->path);if(!slash)return -1;
   size_t n=(size_t)(slash-np->path);if(strlen(s->path)!=n||memcmp(s->path,np->path,n))return -1;   /* another folder */
   unsigned d=dir_count();int c=folder_count(&songs);if(c<=0)return -1;
-  /* A sorted folder keeps every entry's folded key in memory: binary
+  /* A sorted folder keeps every entry's sort key in memory: binary
    * search, then read only the names with the song's key (2000 songs:
-   * a few card reads instead of 2000). Unsorted: every name. */
-  static char want[META_TITLE],k[META_TITLE];
-  fold_key(want,sizeof(want),slash+1);
-  if(want[0]&&!folder_key(&songs,0,k,sizeof(k))){
-   unsigned lo=0,hi=(unsigned)c,ok=1;
-   while(lo<hi){unsigned mid=lo+(hi-lo)/2;if(folder_key(&songs,mid,k,sizeof(k))){ok=0;break;}
-    if(prefix_cmp(k,want,strlen(k))<0)lo=mid+1;else hi=mid;}
-   if(ok){
-    for(unsigned i=lo;i<(unsigned)c;i++){
-     if(folder_key(&songs,i,k,sizeof(k))||prefix_cmp(k,want,strlen(k))>0)break;   /* past the song's key */
-     player_service();
-     if(!folder_name(&songs,i,name_buf,sizeof(name_buf))&&!strcmp(name_buf,slash+1))return (int64_t)d+i;}
-    return -1;}
-  }
+   * a few card reads instead of 2000; 16.0: in track order the song's
+   * track number is read first). Unsorted: every name. */
+  {int r=folder_find(&songs,np->path,slash+1,name_buf,sizeof(name_buf));if(r>=0)return (int64_t)d+r;if(r==-1)return -1;}
   for(int i=0;i<c;i++){if(!(i&15))player_service();if(!folder_name(&songs,(unsigned)i,name_buf,sizeof(name_buf))&&!strcmp(name_buf,slash+1))return (int64_t)d+i;}
   return -1;}
  if(s->type==T_PLAYLIST){

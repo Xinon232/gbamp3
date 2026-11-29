@@ -56,8 +56,7 @@ unsigned player_new_playlist_top(void);
 void player_set_new_playlist_top(unsigned top);
 unsigned player_add_songs_top(void);        /* 11.0: "+ Add Songs" on top of playlists */
 void player_set_add_songs_top(unsigned top);
-unsigned player_letter_box(void);
-void player_letter_box_toggle(void);
+unsigned player_letter_box(void);          /* 16.0: always 0 (the setting is gone) */
 /* v1.9 Secret Settings: Rename files (bit 0) / Delete files (bit 1). */
 unsigned player_file_ops(void);
 void player_file_ops_toggle(unsigned bit);
@@ -67,8 +66,11 @@ void player_conversion_toggle(void);
  * START unlocks only when held 1 s (lock screen and sleep). */
 unsigned player_hold_unlock(void);
 void player_hold_unlock_toggle(void);
-unsigned player_cover_scan(void);          /* 12.0 Album cover long scan */
-void player_cover_scan_toggle(void);
+unsigned player_cover_scan(void);          /* 12.0 Album cover long scan (16.0: always 1) */
+unsigned player_folder_tracks(void);       /* 16.0 Folder order: 1 Track number, 0 Name */
+void player_folder_tracks_toggle(void);
+unsigned player_folder_ext(void);          /* 16.0 Folder file extension: 1 On, 0 Off */
+void player_folder_ext_toggle(void);
 unsigned player_ticks(void);               /* 16.78 MHz free-running counter (wraps after 256 s) */
 int player_replace_original(const char *old,const char *new_path);   /* v2.0: after a conversion */
 /* v2.0 conversion: keys down now or since the last call; the first call

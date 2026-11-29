@@ -26,7 +26,18 @@ struct DirCursor {
   * 2: unused (places over 16 bits); 0: not filled. */
  uint8_t *sort;unsigned sort_cap,sort_rec,rec_max,sort_state,sort_epoch,tier,tab_stride;
  unsigned gen,loading;
+ unsigned pre;   /* 16.0: bytes of track prefix in the records (4: Track number, songs) */
 };
+/* 16.0 Folder order: 1 Track number: songs by disc and track from their
+ * tags (read when the folder is read), songs without a track number after
+ * them by name; 0 Name. Folders are always by name. */
+extern unsigned folder_tracks;
+extern unsigned folder_track_reads;   /* songs whose tags gave a track number (tests) */
+/* 16.0: the row of song `name` (full path `path`) in the cursor's listing:
+ * -1 not there, -2 the listing is not sorted (read every name). */
+int folder_find(struct DirCursor *c, const char *path, const char *name, char *buf, unsigned cap);   /* buf: names read */
+/* 16.0: 1 when the cursor's songs are in track order (no letter steps). */
+#define folder_by_track(c) ((c)->pre!=0)
 /* Scratch shared with Update Library; bumping this invalidates every order. */
 extern unsigned folder_sort_epoch,folder_sort_busy;
 /* Lend `cap` bytes of scratch so entries are listed alphabetically (folded,

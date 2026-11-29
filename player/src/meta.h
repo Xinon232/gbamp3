@@ -21,6 +21,8 @@ struct SongMeta {
  * shown as Unknown Artist/Album/Genre. Returns 0, or -1 on I/O error. The file
  * position is left undefined. `name` is the filename (last path element). */
 int meta_read(FIL *f, const char *name, struct SongMeta *m);
+/* 16.0: the track and disc numbers alone (0: none); -1 on I/O error. */
+int meta_track(FIL *f, unsigned is_gac, uint16_t *track, uint16_t *disc);
 /* ID3v2 APIC (v2.3/2.4) / PIC (v2.2) frame payload `p` (the first `n` of
  * `size` bytes; the frame starts at file offset `at`): JPEG picture type and
  * data position. Returns the picture type (0..255), or -1 if it is not a

@@ -1,5 +1,52 @@
 # Modification record
 
+## 16.0 — halimj, 2026-11-28
+
+Based on 15.0. No third-party source changed.
+
+- Folder order (`folder.c`, `folder.h`, `meta.c`, `meta.h`, `ui.c`, `main.c`):
+  with Track number (`folder_tracks`, 1 by default) a songs cursor's sort
+  records start with 4 bytes (`pre`): disc (0 counts as 1) and track,
+  big-endian, all ones without a track number; then the folded name. The
+  pass reads each song's numbers while it lists the folder: the file is
+  opened from its directory entry (`f_open_entry`, start cluster and size
+  from the raw pass's entry or FILINFO, no name search) and `meta_track()`
+  reads only GACMETA3, the ID3v2 TRCK / TPOS frame headers (pictures
+  skipped), else the ID3v1.1 track. After each song the audio is fed
+  (`folder_yield`); a pass inside it restarts the outer one (`passes`).
+  `repack()` and `make_key()` cut only the name part to whole characters.
+  `folder_key()` returns -1 for such a cursor (no letter steps; `ui.c`
+  `alpha_list`), and `folder_find()` (new) finds the playing song for R:
+  its record key made the same way (its tags read), binary search, names.
+  Switching bumps `folder_sort_epoch` and re-reads the open folders.
+- `load()` (`folder.c`): a cursor that would be filled in the same pass is
+  first offered `adopt()` (the queue's listing of that folder): B from Now
+  Playing back to the folder no longer reads its songs (and their tags) again.
+- Folder file extension (`ui.c`): a song row in Folders drops the last four
+  characters (.mp3 / .gac: only those are listed) when Off.
+- Settings storage (`state.h`, `state.c`): `new_playlist_top` bit 6 Folder
+  order Name, bit 7 extension Off (0 in older files: the defaults; the
+  `> 63` reset is removed). On load, the long-scan bit 3 is set and the
+  former Letter Box bits 3-4 of `flags` are cleared.
+- Secret Settings (`ui.c`, `main.c`, `player_api.h`): Letter Box and Album
+  cover long scan rows removed (`player_letter_box()` returns 0,
+  `player_cover_scan()` 1); rows 3 Folder order, 4 Folder file extension,
+  5-8 Rename, Delete, Conversion, Hold START to unlock; 9 and 10 unchanged.
+- Tests: `tests/test_v160_secret_guest.py` (new: both orders, R on the
+  playing song and the extension in Folders on the exact ROM, saved bits, an
+  older state with Letter Box On and the long scan Off);
+  `tests/test_v12_folder.c` / `.py` (host, meta.c linked): the reference
+  reads track and disc itself, every case runs with Track number and the
+  player's case with Name, a folder `tracks` (ID3v2.3 / 2.4, a picture
+  before the track, ID3v1 only, no tag) is checked against a fixed order
+  for both and with `folder_find()`; the open cost is reported for both;
+  `tests/measure_v160_folder_order.py` (new): open times, Name against
+  Track number. Letter Box checks became "never a
+  box" (`test_v15_nav`, `test_v16`, `test_v18`, `test_v20_ui`); row numbers
+  after Show Songs moved by one (`test_v22_unlock`, `test_v22_hold_unlock`);
+  the long scan Off part of `test_v12_long_scan` and `run_ui.long_scan_off`
+  (now the image itself) are gone.
+
 ## 15.0 — halimj, 2026-11-24
 
 Based on 14.0. No third-party source changed.

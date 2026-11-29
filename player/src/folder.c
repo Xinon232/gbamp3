@@ -27,6 +27,8 @@
 #include "text.h"
 #include "diskio.h"
 unsigned folder_sort_epoch,folder_sort_busy;
+#include "meta.h"
+unsigned folder_tracks=1;   /* 16.0 Folder order: 1 Track number, 0 Name */
 static void no_yield(void){}
 void (*folder_yield)(void)=no_yield;
 static int ext(const char *s,const char *e){unsigned n=strlen(s);return n>=5&&s[n-4]=='.'&&(s[n-3]|32)==e[0]&&(s[n-2]|32)==e[1]&&(s[n-1]|32)==e[2];}
@@ -135,7 +137,8 @@ static void repack(struct DirCursor *c,unsigned n,unsigned rec){
  for(unsigned i=0;i<n;i++){
   uint8_t *s=c->sort+i*old,*d=c->sort+i*rec,cut=s[rec-2],p0=s[old-2],p1=s[old-1];
   move(d,s,rec-2);
-  if((cut&0xc0)==0x80){unsigned k=rec-2;while(k&&(d[k-1]&0xc0)==0x80)d[--k]=0;if(k)d[--k]=0;}
+  unsigned k=rec-2,pre=c->pre;   /* 16.0: the track prefix is not text */
+  if(k>pre&&(cut&0xc0)==0x80){while(k>pre&&(d[k-1]&0xc0)==0x80)d[--k]=0;if(k>pre)d[--k]=0;}
   d[rec-2]=p0;d[rec-1]=p1;
  }
 }
@@ -143,7 +146,16 @@ static void repack(struct DirCursor *c,unsigned n,unsigned rec){
 static uint16_t lfn[FF_MAX_LFN+1];
 /* One more entry of the cursor's kind at place P. name: UTF-8, or null:
  * the first `len` characters of lfn[] are the name. */
-static void add(struct DirCursor *c,uint32_t P,unsigned sh,const char *name,unsigned len){
+/* A record's key (cap bytes): 16.0 the track prefix (pre bytes: disc and
+ * track, big-endian), then the folded name kb[] cut to whole characters. */
+static void make_key(uint8_t *r,unsigned cap,unsigned pre,uint32_t tk,const uint8_t *kb){
+ static const unsigned sh[4]={24,16,8,0};unsigned p=pre<cap?pre:cap,k=cap;
+ for(unsigned i=0;i<p;i++)r[i]=(uint8_t)(tk>>sh[i]);
+ if(cap<=pre)return;
+ memcpy(r+pre,kb,cap-pre);
+ if((kb[cap-pre]&0xc0)==0x80){while(k>pre&&(r[k-1]&0xc0)==0x80)r[--k]=0;if(k>pre)r[--k]=0;}
+}
+static void add(struct DirCursor *c,uint32_t P,unsigned sh,const char *name,unsigned len,uint32_t tk){
  unsigned n=c->count;
  /* A checkpoint before entry n when it starts a stride. */
  if(n&&!(n&(c->stride-1))){   /* the stride is a power of two */
@@ -168,18 +180,22 @@ static void add(struct DirCursor *c,uint32_t P,unsigned sh,const char *name,unsi
    if(rec<c->sort_rec)repack(c,n,rec);
    c->sort_rec=rec;c->rec_max=c->sort_cap/rec;
    uint8_t *r=c->sort+n*rec;
-   if(name)fold_key((char*)r,rec-2,name);
+   /* 16.0: the name is folded at up to 64 bytes, then cut to the record
+    * (after the track prefix): as folder_find() makes it. */
+   static uint8_t kb[65];
+   if(name)fold_key((char*)kb,64,name);
    else{
-    /* The key holds at most rec-2 characters: fold only the name's start,
+    /* The key holds at most 64 bytes: fold only the name's start,
      * the whole name when that did not fill the key (dropped accents). */
     /* fold_key() on the name, from its UTF-16 (one unit is one code point: the pass leaves surrogates to f_readdir). */
-    struct Fold fo={0,0};unsigned cap=rec-2,k=0;
+    struct Fold fo={0,0};unsigned cap=64,k=0;
     for(unsigned i=0;i<len;i++){uint32_t ch=lfn[i];
-     if(ch<0x80){if(k>=cap)break;if(ch>='A'&&ch<='Z')ch+=32;fo.latin=ch>='a'&&ch<='z';r[k++]=(uint8_t)ch;continue;}
+     if(ch<0x80){if(k>=cap)break;if(ch>='A'&&ch<='Z')ch+=32;fo.latin=ch>='a'&&ch<='z';kb[k++]=(uint8_t)ch;continue;}
      if(!(ch=fold_point(&fo,ch)))continue;
-     size_t w=utf8_put((char*)r+k,cap-k,ch);if(!w)break;k+=w;}
-    for(;k<cap;k++)r[k]=0;
+     size_t w=utf8_put((char*)kb+k,cap-k,ch);if(!w)break;k+=w;}
+    for(;k<cap;k++)kb[k]=0;
    }
+   kb[64]=0;make_key(r,rec-2,c->pre,tk,kb);
    r[rec-2]=(uint8_t)(q>>8);r[rec-1]=(uint8_t)q;
   }
  }
@@ -288,20 +304,56 @@ static int pick13(const uint8_t *e,unsigned i,unsigned *hi){
 #undef CH
  *hi|=h;return 1;
 }
-/* An entry FatFs would return, its name in lfn[0..len): each cursor that lists its kind takes it. */
-static void emit(struct DirCursor **cs,unsigned n,uint32_t P,unsigned sh,unsigned attr,unsigned len){
- if(lfn[0]=='.'||(attr&(AM_HID|AM_SYS)))return;
- unsigned kind=FOLDER_DIRS;
+/* 16.0 Folder order: Track number. The sort key of a song: disc and track
+ * from its tags (disc 0 counts as 1), all ones without a track number (after
+ * the others); the song is opened from its folder entry (no name search). */
+static unsigned passes;   /* a pass inside folder_yield() changes it (f, lfn and the raw buffers are then not ours) */
+unsigned folder_track_reads;   /* tests */
+static FIL tf;
+static uint32_t track_key(FIL *fp,unsigned is_gac){
+ uint16_t t,d;
+ if(meta_track(fp,is_gac,&t,&d)||!t)return 0xffffffffu;
+ folder_track_reads++;
+ return (uint32_t)(d?d:1)<<16|t;
+}
+/* The entry in `f` keeps its own fields (folder_keep() relies on them). */
+static uint32_t track_of(const DIR *parent,DWORD clust,FSIZE_t size,BYTE stat,unsigned is_gac){
+ if(!clust||!size)return 0xffffffffu;
+ BYTE a=f.fattrib,s=f.fstat;DWORD c=f.fclust;FSIZE_t z=f.fsize;
+ f.fattrib=0;f.fclust=clust;f.fsize=size;f.fstat=stat;
+ FRESULT r=f_open_entry(&tf,parent,&f);
+ f.fattrib=a;f.fclust=c;f.fsize=z;f.fstat=s;
+ return r==FR_OK?track_key(&tf,is_gac):0xffffffffu;
+}
+/* Whether a song entry needs its track number: a cursor of songs keeps records in track order. */
+static int want_track(struct DirCursor **cs,unsigned n){
+ for(unsigned i=0;i<n;i++)if(cs[i]->kind==FOLDER_SONGS&&cs[i]->pre&&cs[i]->tier==1)return 1;
+ return 0;
+}
+/* After a song's tags were read: feed the audio. 0 go on, 1 a cursor was taken over, 3 the pass's buffers were used. */
+static int after_track(struct DirCursor **cs,unsigned n,const unsigned *g,unsigned mine){
+ folder_yield();
+ for(unsigned i=0;i<n;i++)if(cs[i]->gen!=g[i])return 1;
+ return passes!=mine?3:0;
+}
+static int is_gac_name(const char *s,unsigned n){return n>=4&&(s[n-3]|32)=='g';}
+/* An entry FatFs would return, its name in lfn[0..len): each cursor that lists its kind takes it.
+ * clust, size, stat: the file's start (16.0, for its tags). 0, or after_track()'s result. */
+static int emit(struct DirCursor **cs,unsigned n,const unsigned *g,unsigned mine,uint32_t P,unsigned sh,unsigned attr,unsigned len,DWORD clust,FSIZE_t size,BYTE stat){
+ if(lfn[0]=='.'||(attr&(AM_HID|AM_SYS)))return 0;
+ unsigned kind=FOLDER_DIRS;uint32_t tk=0xffffffffu;
  if(attr&AM_DIR){
   static const char sys[]=FOLDER_SYSTEM;unsigned i=0;
-  if(len==sizeof(sys)-1){while(i<len&&(lfn[i]|32u)==((unsigned)sys[i]|32u))i++;if(i==len)return;}
+  if(len==sizeof(sys)-1){while(i<len&&(lfn[i]|32u)==((unsigned)sys[i]|32u))i++;if(i==len)return 0;}
  }else{
   kind=FOLDER_SONGS;
-  if(len<5||lfn[len-4]!='.')return;
+  if(len<5||lfn[len-4]!='.')return 0;
   unsigned a=lfn[len-3]|32u,b=lfn[len-2]|32u,c=lfn[len-1]|32u;
-  if(!(((folder_song_mask&1)&&a=='m'&&b=='p'&&c=='3')||((folder_song_mask&2)&&a=='g'&&b=='a'&&c=='c')))return;
+  if(!(((folder_song_mask&1)&&a=='m'&&b=='p'&&c=='3')||((folder_song_mask&2)&&a=='g'&&b=='a'&&c=='c')))return 0;
+  if(want_track(cs,n)){int k;tk=track_of(&cs[0]->dir,clust,size,stat,a=='g');if((k=after_track(cs,n,g,mine)))return k;}
  }
- for(unsigned i=0;i<n;i++)if(cs[i]->kind==kind)add(cs[i],P,sh,0,len);
+ for(unsigned i=0;i<n;i++)if(cs[i]->kind==kind)add(cs[i],P,sh,0,len,tk);
+ return 0;
 }
 /* lfn[0..len) is a name the pass may take itself: no 0, no surrogate, at most 255 bytes of UTF-8. */
 static int plain_name(unsigned len,unsigned hi){
@@ -313,13 +365,23 @@ static int plain_name(unsigned len,unsigned hi){
  for(unsigned i=0;i<len;i++){unsigned c=lfn[i];if(!c||(c&0xf800)==0xd800)return 0;bytes+=c<0x80?1:c<0x800?2:3;}
  return bytes<=FF_LFN_BUF;
 }
+/* The track key of the song in `f` (when wanted) into f_track. 0, or after_track()'s result. */
+static uint32_t f_track;
+static int song_track(struct DirCursor **cs,unsigned n,const unsigned *g){
+ f_track=0xffffffffu;
+ if((f.fattrib&AM_DIR)||!wanted(FOLDER_SONGS,&f)||!want_track(cs,n))return 0;
+ unsigned mine=passes,len=strlen(f.fname);
+ f_track=track_of(&cs[0]->dir,f.fclust,f.fsize,f.fstat,is_gac_name(f.fname,len));
+ return after_track(cs,n,g,mine);
+}
 /* The entry that starts at place P, through f_readdir. 1 taken, else the pass's result. */
 static int punt(struct DirCursor **cs,unsigned n,const unsigned *g,uint32_t P,unsigned sh){
  struct DirCursor *a=cs[0];
  if(seek(a,g[0],P,0))return a->gen!=g[0]?1:2;
  if(f_readdir(&a->dir,&f)!=FR_OK)return -1;
  if(!f.fname[0])return 2;
- for(unsigned i=0;i<n;i++)if(wanted(cs[i]->kind,&f))add(cs[i],P,sh,f.fname,0);
+ int k=song_track(cs,n,g);if(k)return k==1?5:k;   /* 5: taken over */
+ for(unsigned i=0;i<n;i++)if(wanted(cs[i]->kind,&f))add(cs[i],P,sh,f.fname,0,f_track);
  return 1;
 }
 /* 0 done, -1 read error, 1 a cursor was taken over, 2 not followed here
@@ -332,6 +394,7 @@ static int pass_raw(struct DirCursor **cs,unsigned n,const unsigned *g,unsigned 
  if(d->clust<2||d->clust>=fs->n_fatent||!d->sect)return 2;
  struct Raw r={fs,d,d->clust,0,(uint32_t)fs->csize*16,d->sect,ex};
  unsigned mine=++raw_gen,ord=0xff,sum=0,hi=0,len=0,odd=0;uint32_t start=0,fed=~0u;   /* start: the place after the last entry returned */
+ unsigned pm=++passes;
  const uint8_t *e=0;
  raw_fat_at=~(LBA_t)0;
  for(;;r.idx++){
@@ -339,7 +402,7 @@ static int pass_raw(struct DirCursor **cs,unsigned n,const unsigned *g,unsigned 
   if(r.idx>>4!=fed){   /* a new sector: feed the audio first */
    fed=r.idx>>4;folder_yield();
    for(unsigned i=0;i<n;i++)if(cs[i]->gen!=g[i])return 1;
-   if(raw_gen!=mine)return 3;
+   if(raw_gen!=mine||passes!=pm)return 3;
   }
   if(r.idx&15)e+=32;   /* the next entry of the sector */
   else{
@@ -367,8 +430,10 @@ static int pass_raw(struct DirCursor **cs,unsigned n,const unsigned *g,unsigned 
    if(x!=(xset[2]|(unsigned)xset[3]<<8))return 2;   /* a torn set: f_readdir reports it */
    len=xset[35];hi=0;
    for(unsigned i=0,si=64;i<len;i++){if(!(si&31))si+=2;unsigned c=xset[si]|(unsigned)xset[si+1]<<8;si+=2;lfn[i]=(uint16_t)c;hi|=c;if(!c)hi|=0xd800;}
-   if(plain_name(len,hi))emit(cs,n,start,sh,xset[4]&0x37u,len);
-   else{if((k=punt(cs,n,g,start,sh))!=1)return k;if(raw_gen!=mine)return 3;}
+   if(plain_name(len,hi)){
+    FSIZE_t size=0;for(unsigned i=8;i--;)size=size<<8|xset[56+i];   /* the stream entry: start, length */
+    if((k=emit(cs,n,g,pm,start,sh,xset[4]&0x37u,len,(DWORD)(xset[52]|xset[53]<<8|xset[54]<<16|(uint32_t)xset[55]<<24),size,xset[33]&2)))return k;}
+   else{if((k=punt(cs,n,g,start,sh))!=1)return k==5?1:k;if(raw_gen!=mine||passes!=pm)return 3;}
    start=r.idx+1;
    continue;
   }
@@ -394,14 +459,16 @@ static int pass_raw(struct DirCursor **cs,unsigned n,const unsigned *g,unsigned 
    if(!di)ok=0;
    len=di;
   }
-  if(ok)emit(cs,n,start,sh,attr,len);
-  else{if((k=punt(cs,n,g,start,sh))!=1)return k;if(raw_gen!=mine)return 3;}
+  if(ok){
+   DWORD cl=(DWORD)(e[26]|e[27]<<8)|(fs->fs_type==FS_FAT32?(DWORD)(e[20]|e[21]<<8)<<16:0);
+   if((k=emit(cs,n,g,pm,start,sh,attr,len,cl,(FSIZE_t)(e[28]|e[29]<<8|e[30]<<16|(uint32_t)e[31]<<24),0)))return k;}
+  else{if((k=punt(cs,n,g,start,sh))!=1)return k==5?1:k;if(raw_gen!=mine||passes!=pm)return 3;}
   ord=0xff;start=r.idx+1;
  }
 }
 /* The pass through f_readdir (FAT12, a folder the raw pass gave up on). */
 static int pass_slow(struct DirCursor **cs,unsigned n,const unsigned *g,unsigned sh){
- struct DirCursor *a=cs[0];
+ struct DirCursor *a=cs[0];++passes;
  for(;;){
   folder_yield();
   for(unsigned i=0;i<n;i++)if(cs[i]->gen!=g[i])return 1;
@@ -409,12 +476,14 @@ static int pass_slow(struct DirCursor **cs,unsigned n,const unsigned *g,unsigned
   if(!fixed_root(&a->dir))for(unsigned i=0;i<n;i++)note(cs[i],P/((uint32_t)a->dir.obj.fs->csize*16),a->dir.clust);
   if(f_readdir(&a->dir,&f)!=FR_OK)return -1;
   if(!f.fname[0])return 0;
-  for(unsigned i=0;i<n;i++)if(wanted(cs[i]->kind,&f))add(cs[i],P,sh,f.fname,0);
+  {int k=song_track(cs,n,g);if(k)return k;}
+  for(unsigned i=0;i<n;i++)if(wanted(cs[i]->kind,&f))add(cs[i],P,sh,f.fname,0,f_track);
  }
 }
 static void empty(struct DirCursor *c){
  c->counted=c->count=c->marks=0;c->stride=FOLDER_STRIDE;c->pos=NOPOS;c->clus_n=c->clus_shift=0;
  c->sort_state=0;c->tier=!folder_sort_busy&&c->sort&&c->sort_cap>=4;c->sort_rec=32;c->rec_max=c->sort_cap/32;c->tab_stride=1;
+ c->pre=c->kind==FOLDER_SONGS&&folder_tracks?4:0;   /* 16.0 Folder order: Track number */
 }
 unsigned folder_slow;   /* tests: 1 reads every folder through f_readdir (0 at the start: no initialised data is relied on) */
 /* 0 done, -1 read error, 1 another pass (made from inside folder_yield)
@@ -462,7 +531,7 @@ static int adopt(struct DirCursor *c){
   if(c->open)f_closedir(&c->dir);
   c->dir=d->dir;c->open=1;c->pos=NOPOS;c->count=d->count;c->counted=1;c->marks=d->marks;c->stride=d->stride;
   memcpy(c->mark,d->mark,sizeof(c->mark));memcpy(c->clus,d->clus,sizeof(c->clus));c->clus_n=d->clus_n;c->clus_shift=d->clus_shift;
-  c->tier=d->tier;c->tab_stride=d->tab_stride;c->sort_rec=d->sort_rec;c->sort_state=d->sort_state;c->sort_epoch=d->sort_epoch;
+  c->tier=d->tier;c->pre=d->pre;c->tab_stride=d->tab_stride;c->sort_rec=d->sort_rec;c->sort_state=d->sort_state;c->sort_epoch=d->sort_epoch;
   unsigned used=d->sort_state==1?d->count*d->sort_rec:d->sort_state==3?((d->count+d->tab_stride-1)/d->tab_stride)*2:0;
   memcpy(c->sort,d->sort,used);c->gen++;
   return 1;
@@ -474,7 +543,9 @@ static int load(struct DirCursor *c){
   if(adopt(c))return 0;
   struct DirCursor *cs[FOLDER_CURSORS];unsigned n=1;cs[0]=c;
   for(unsigned i=0;i<reg_n;i++){struct DirCursor *m=reg[i];
-   if(m!=c&&!m->loading&&m->path[0]&&need(m)&&!strcmp(m->path,c->path))cs[n++]=m;}
+   if(m!=c&&!m->loading&&m->path[0]&&need(m)&&!strcmp(m->path,c->path)){
+    if(adopt(m))continue;   /* 16.0: a listing another cursor holds (the queue's songs) is copied, not read again with its tags */
+    cs[n++]=m;}}
   int r=scan(cs,n);
   if(r<0)return -1;
   if(!r||!need(c))return 0;
@@ -527,12 +598,33 @@ int folder_name(struct DirCursor *c,unsigned index,char *name,unsigned cap){
  * steps (L + Up / Down) look up about 20 rows each. -1: not kept (folder
  * not sorted, the scratch lent to Update Library, or an empty key). */
 int folder_key(struct DirCursor *c,unsigned index,char *out,unsigned cap){
- if(folder_sort_busy||c->sort_state!=1||c->sort_epoch!=folder_sort_epoch||!c->counted||index>=c->count||cap<2)return -1;
+ if(c->pre||folder_sort_busy||c->sort_state!=1||c->sort_epoch!=folder_sort_epoch||!c->counted||index>=c->count||cap<2)return -1;
  const uint16_t *r=(const uint16_t*)(const void*)c->sort+index*(c->sort_rec/2);unsigned n=c->sort_rec-2,k=0;
  if(n>cap-1)n=cap-1;
  for(;k<n;k++){unsigned v=r[k/2];out[k]=(char)(k&1?v:v>>8);}   /* the words were swapped for the sort */
  out[n]=0;
  return out[0]?0:-1;
+}
+/* 16.0: the row of song `name` (its full path `path`) in a sorted listing:
+ * its record key made as add() makes it (the track number read from the
+ * song), a binary search, then the names with that key. -1 not there, -2
+ * not sorted (the caller reads every name). */
+int folder_find(struct DirCursor *c,const char *path,const char *name,char *nm,unsigned cap){
+ if(folder_sort_busy||c->sort_state!=1||c->sort_epoch!=folder_sort_epoch||!c->counted||!c->count)return -2;
+ static uint8_t kb[65],want[32];static uint16_t w[16];uint32_t tk=0xffffffffu;
+ unsigned rw=c->sort_rec/2,kw=rw-1,cnt=c->count;
+ if(c->pre&&folder_open(&tf,path)==FR_OK)tk=track_key(&tf,is_gac_name(name,strlen(name)));
+ fold_key((char*)kb,64,name);kb[64]=0;make_key(want,c->sort_rec-2,c->pre,tk,kb);
+ for(unsigned i=0;i<kw;i++)w[i]=(uint16_t)(want[2*i]<<8|want[2*i+1]);   /* the records' words are swapped (order()) */
+ const uint16_t *base=(const uint16_t*)(const void*)c->sort;
+ #define CMP(i) ({const uint16_t *a_=base+(i)*rw;unsigned k_=0;while(k_<kw&&a_[k_]==w[k_])k_++;k_==kw?0:a_[k_]<w[k_]?-1:1;})
+ unsigned lo=0,hi=cnt;
+ while(lo<hi){unsigned mid=lo+(hi-lo)/2;if(CMP(mid)<0)lo=mid+1;else hi=mid;}
+ for(unsigned i=lo;i<cnt&&CMP(i)==0;i++){
+  folder_yield();
+  if(!folder_name(c,i,nm,cap)&&!strcmp(nm,name))return (int)i;}
+ #undef CMP
+ return -1;
 }
 void folder_keep(struct DirCursor *c,const char *path){
  unsigned n=strlen(path),k=strlen(f.fname);

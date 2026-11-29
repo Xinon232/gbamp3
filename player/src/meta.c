@@ -151,6 +151,49 @@ static __attribute__((noinline)) int id3v1(FIL *f,struct SongMeta *m){
  if(!m->genre[0]&&t[127]!=255){const char *g=meta_genre_name(t[127]);put_utf8(m->genre,META_GENRE,g,strlen(g));}
  (void)s;return 1;
 }
+/* 16.0 Folder order: Track number. Only the track and disc numbers (0:
+ * none), read as meta_read() reads them: GACMETA3, else ID3v2 TRCK / TPOS
+ * (frame headers only, pictures skipped), else the ID3v1.1 track. */
+int meta_track(FIL *f,unsigned is_gac,uint16_t *track,uint16_t *disc){
+ static unsigned char b[128];unsigned got;*track=*disc=0;
+ if(is_gac){   /* (the header and the block's start; Update Library checks the whole block) */
+  struct GacInfo info;
+  if(rd(f,0,b,80,&got))return -1;
+  if(got<80||gac_header(b,64,(unsigned)f_size(f),&info)!=1||memcmp(b+64,"GACMETA3",8))return 0;
+  *track=(uint16_t)(b[72]|b[73]<<8);*disc=(uint16_t)(b[76]|b[77]<<8);
+  return 0;
+ }
+ unsigned char h[10];
+ if(rd(f,0,h,10,&got))return -1;
+ if(got==10&&!memcmp(h,"ID3",3)&&h[3]>=2&&h[3]<=4&&h[4]!=0xff&&!((h[6]|h[7]|h[8]|h[9])&0x80)){
+  unsigned ver=h[3],size=synchsafe(h+6),pos=10,hs=ver==2?6:10,found=0;
+  if(ver>=3&&(h[5]&0x40)){unsigned char e[4];if(rd(f,10,e,4,&got)||got<4)return -1;
+   pos+=ver==4?synchsafe(e):((unsigned)e[0]<<24|e[1]<<16|e[2]<<8|e[3])+4;}
+  while(pos+hs<=10+size&&found!=3){
+   unsigned char fh[10];if(rd(f,pos,fh,hs,&got)||got<hs)return -1;
+   if(!fh[0])break;
+   unsigned n,flags=0,kind=0;
+   if(ver==2){n=(unsigned)fh[3]<<16|fh[4]<<8|fh[5];kind=!memcmp(fh,"TRK",3)?1:!memcmp(fh,"TPA",3)?2:0;}
+   else{n=ver==4?synchsafe(fh+4):(unsigned)fh[4]<<24|fh[5]<<16|fh[6]<<8|fh[7];flags=(unsigned)fh[8]<<8|fh[9];
+    kind=!memcmp(fh,"TRCK",4)?1:!memcmp(fh,"TPOS",4)?2:0;}
+   if(n>size)break;
+   unsigned skip=ver==3?(flags&0xc0):ver==4?(flags&0x0e):0;
+   if(kind&&!skip&&n){
+    unsigned k=n<64?n:64,off=ver==4&&(flags&1)?4:0;char t[40];
+    if(rd(f,pos+hs,b,k,&got)||got<k)return -1;
+    if(off<k){meta_id3_text(b+off,k-off,t,sizeof(t));unsigned v=number(t);if(v>65535)v=0;
+     if(kind==1)*track=(uint16_t)v;else *disc=(uint16_t)v;}
+    found|=kind;
+   }
+   pos+=hs+n;
+  }
+  if(*track)return 0;
+ }
+ FSIZE_t size=f_size(f);
+ if(size>=128){if(rd(f,(unsigned)size-128,b,128,&got)||got<128)return -1;
+  if(!memcmp(b,"TAG",3)&&b[125]==0&&b[126])*track=b[126];}
+ return 0;
+}
 /* First frame header at or after `at`, within 4 KiB. */
 static int find_frame(FIL *f,unsigned at,unsigned end,struct MP3Header *h,unsigned *where,unsigned char frame[64]){
  static unsigned char buf[512+64];unsigned got;

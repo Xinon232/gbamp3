@@ -473,8 +473,8 @@ unsigned player_add_songs_top(void){return app.new_playlist_top>>2&1u;}
 void player_set_add_songs_top(unsigned top){app.new_playlist_top=(uint8_t)((app.new_playlist_top&~4u)|(top?4u:0u));state_dirty=1;}
 /* Letter Box: 0 Off (default), 1 On, 2 only with L + Up / Down (flags bits 3-4;
  * bit 0, the v1.8 Off switch, is no longer used). */
-unsigned player_letter_box(void){return (app.flags>>3)&3;}
-void player_letter_box_toggle(void){unsigned m=(player_letter_box()+1)%3;app.flags=(uint8_t)((app.flags&~0x18u)|(m<<3));state_dirty=1;}
+/* 16.0: the Letter Box setting is gone: always off (flags bits 3-4 are cleared on loading). */
+unsigned player_letter_box(void){return 0;}
 /* v1.9 Secret Settings: Rename files / Delete files (Song, folder and
  * collection options). */
 unsigned player_file_ops(void){return (app.flags>>1)&3;}
@@ -489,8 +489,14 @@ unsigned player_hold_unlock(void){return !(app.new_playlist_top&2u);}
 void player_hold_unlock_toggle(void){app.new_playlist_top^=2u;state_dirty=1;}
 /* 12.0 Album cover long scan: bit 3 the setting, bit 4 how the covers of the
  * index were built; a difference makes the next Update Library rebuild all. */
-unsigned player_cover_scan(void){return (app.new_playlist_top>>3)&1u;}
-void player_cover_scan_toggle(void){app.new_playlist_top^=8u;state_dirty=1;}
+/* 16.0: no setting any more: always the long scan (bit 3 is set on loading). */
+unsigned player_cover_scan(void){return 1u;}
+/* 16.0 Secret Settings > Folder order: Numbers (bit 6 clear, the default and in
+ * older files) or Name; Folder file extension: On (bit 7 clear) or Off. */
+unsigned player_folder_tracks(void){return !(app.new_playlist_top&STATE_FOLDER_NAME);}
+void player_folder_tracks_toggle(void){app.new_playlist_top^=STATE_FOLDER_NAME;folder_tracks=player_folder_tracks();folder_sort_epoch++;folder_changed();state_dirty=1;}
+unsigned player_folder_ext(void){return !(app.new_playlist_top&STATE_FOLDER_NO_EXT);}
+void player_folder_ext_toggle(void){app.new_playlist_top^=STATE_FOLDER_NO_EXT;state_dirty=1;}
 static struct DirCursor queue_dir;static int resolve(const struct QueueSource *src,uint32_t i,char *out);
 /* v1.9: renaming or deleting files first stops playback and forgets the
  * current song and its list (no file of the card stays open); the Play
@@ -843,6 +849,7 @@ static FILINFO stat_info;
 static void restore_state(void){
  state_load(&app);
  folder_song_mask=app.song_types==1?1u:app.song_types==2?2u:3u;   /* v1.8 Show Songs */
+ folder_tracks=player_folder_tracks();   /* 16.0 Folder order */
  stats.sound_mode=app.stereo?3u:1u;stats.cache_sound_mode=stats.sound_mode;stats.output_mode=player_sound_mono(stats.sound_mode);
  queue_set_mode(app.mode);stats.browser_order=queue_mode;
  boost_apply_level();   /* nothing plays yet: only sets the gain */

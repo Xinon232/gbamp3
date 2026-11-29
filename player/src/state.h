@@ -23,6 +23,10 @@ struct AppState {
 #define STATE_LONG_SCAN 0x08u
 #define STATE_LONG_SCAN_DONE 0x20u
 #define STATE_NPT_DEFAULT (STATE_LONG_SCAN|STATE_LONG_SCAN_DONE)
+/* 16.0 Secret Settings, new_playlist_top bits 6-7 (0 in older files: the defaults):
+ * Folder order Name (clear: Numbers), Folder file extension Off (clear: On). */
+#define STATE_FOLDER_NAME 0x40u
+#define STATE_FOLDER_NO_EXT 0x80u
 /* Defaults on missing/corrupt files. Returns 1 when a saved state was read. */
 int state_load(struct AppState *s);
 /* Two-slot write: the newer copy is only replaced after the other is committed. */

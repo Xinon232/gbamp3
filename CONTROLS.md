@@ -2,7 +2,7 @@
 
 Made by halimj, (C) 2026. halimj.itch.io.
 
-gbamp3 15.0: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
+gbamp3 16.0: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
 
 Put MP3 files, .gac caches and folders beneath /gbamp3 on the SD card. MP3 needs no conversion. GAC caches are prepared on a PC with the supplied converter (see CACHE.md). The GBA changes song files only when you ask it to (Rename, Delete or Convert, all Off unless switched on in Secret Settings); otherwise it writes only its own library, playlist and settings files in its folder /gbamp3/GBAMP3.SYS (visible on a PC; Folders and Update Library leave it out). No demo music is embedded.
 
@@ -28,7 +28,7 @@ It is highly recommended to read the rest of this PDF: it explains every screen,
 - Storage: SD card formatted FAT16, FAT32 or exFAT, of any size up to 2 TB.
 - Long file and folder names (UTF-8) are supported. Paths may be up to 255 bytes. Latin, Greek and Cyrillic letters are shown; other scripts show a placeholder.
 - Tags: ID3v2.2/2.3/2.4 (all text encodings) and ID3v1 are read on the GBA; GAC files carry their tags from the converter. A missing title shows the filename without its extension; missing artist, album or genre show Unknown Artist, Unknown Album or Unknown Genre.
-- MP3 covers: Update Library reads the embedded front cover (ID3 APIC/PIC, JPEG) of the first song of each album that has one and shows it for every MP3 of that album, also for its songs without a picture. An album is its name together with its album artist, or, without an album-artist tag, its folder: two albums called "Greatest Hits" by different artists each keep their own cover; a compilation in one folder keeps one. Pictures used (13.0): a front cover at most twice as wide as tall (or tall as wide; a banner or strip gives no cover); another picture type (back cover, artist photo) only when nearly square, and only when the album has no usable front cover. Baseline JPEG up to 256 KB and 1600x1600 pixels; PNG, progressive JPEG and larger pictures are skipped (no cover). A picture that cannot be used is not read again until its file changes. Songs without an album tag show no cover. Songs without a cover show a grey box with a note. GAC songs use their album's cover too. With Secret Settings > Album cover long scan On (the default since 13.1), every song with a picture shows its own; songs without one show the grey box. Covers: 64x64 pixels, up to 240 colours. After updating to v2.1, run Update Library once.
+- MP3 covers: Update Library reads the embedded cover (ID3 APIC/PIC, JPEG) of every song that has one and shows it in Now Playing; identical pictures are read and stored once (the Album cover long scan, always On since 16.0). Pictures used (13.0): a front cover at most twice as wide as tall (or tall as wide; a banner or strip gives no cover); another picture type (back cover, artist photo) only when nearly square, and only when the album has no usable front cover. Baseline JPEG up to 256 KB and 1600x1600 pixels; PNG, progressive JPEG and larger pictures are skipped (no cover). A picture that cannot be used is not read again until its file changes. Songs without a usable picture show a grey box with a note. GAC songs show their own cover too. Covers: 64x64 pixels, up to 240 colours. After updating to v2.1, run Update Library once.
 
 ## Buttons everywhere
 
@@ -47,7 +47,7 @@ It is highly recommended to read the rest of this PDF: it explains every screen,
 ## Home
 
 - Initially: Now Playing, Playlists, Folders, Search, Artists, Albums, Genres, Songs. With menu reordering enabled, their positions can change without changing their actions.
-- Folders shows the card as it is, with literal file names, folders first, then songs, each alphabetical. It works without a library. A folder is read once when it is opened (a folder of thousands of songs takes a few seconds while music plays; the music keeps playing).
+- Folders shows the card as it is, with literal file names, folders first, then songs, folders alphabetical, songs by their track numbers (Secret Settings > Folder order; Name: alphabetical). It works without a library. A folder is read once when it is opened (a folder of thousands of songs takes a few seconds while music plays; the music keeps playing).
 - Artists, Albums, Genres, Songs and Search use the library. Before the first Update Library they show No music found.
 - Artists opens an artist's All Songs or Albums. Albums lists songs by disc and track number. Genres lists songs by title.
 - Sorting is alphabetical, ignoring case and accents (as in GBAVocab). Unknown entries sort last.
@@ -59,7 +59,6 @@ Songs, Artists, Albums, Genres, an artist's or album's list, Folders, playlists 
 - Holding Up / Down repeats from 0.4 s at 7.5 rows per second, the same with any music: the fastest the heaviest MP3 allows while the music keeps its full buffer. The screen shows every step whole (no half-moved rows).
 - Left / Right: the list moves one page (8 rows) back / forward and the cursor stays on its row of the screen; holding repeats (2 pages per second). On the first / last page they do nothing.
 - Alphabetical lists (Songs, a genre's songs, Artists, Albums, an artist's albums, Folders): hold L and press Up / Down (or hold them: 2 letters per second) to jump to the first entry of the previous / next letter, shown on the top row (near the end of the list as high as the list allows). Letters without entries are skipped; accented letters count as the base letter, digits and symbols as #, Unknown entries as ?. A fresh press on the first / last letter wraps. L + Left / Right and L alone do nothing; R alone selects the playing song (Buttons everywhere); L + R still locks.
-- Letter box (Secret Settings > Letter Box; Off by default): a dark box in the middle of the list shows the letter. On: while L is held, while Up / Down has been held for 1.5 s or pages repeat, and for 0.6 s after a wrap. Only L+DPAD: only while L is held and Up / Down steps by letter. It fades out (0.2 s) 0.6 s after fast movement stops, and when L is released or after a single step. The letter steps work with every setting.
 - With Show songs as: File Names (Settings), song lists show file names without .mp3 / .gac, and the Songs list is in file-name order (letters follow the file names). Folders always show file names; Now Playing, Song Info and Search's fields are unchanged.
 
 ## Now Playing
@@ -135,7 +134,7 @@ Songs, Artists, Albums, Genres, an artist's or album's list, Folders, playlists 
 
 - SELECT opens Settings from any screen except Search and naming a playlist. B returns to the screen you came from.
 - Playback Mode (first row): Normal, Repeat All, Repeat One, Shuffle; A changes it.
-- Update Library: scans every folder under /gbamp3 and rebuilds the library on the GBA. Manual only; playback stops while it runs. Unchanged files reuse their stored tags and covers. Modeled SD card: about 60 ms per song plus 0.5-5 s per album cover (Album cover long scan On: per different picture; a larger picture may take up to 13 s); libraries older than v2.1 are not used. The first Update Library after 13.0 reads the tags of songs with pictures and every cover again.
+- Update Library: scans every folder under /gbamp3 and rebuilds the library on the GBA. Manual only; playback stops while it runs. Unchanged files reuse their stored tags and covers. Modeled SD card: about 60 ms per song plus 0.5-5 s per album cover (per different picture; a larger picture may take up to 13 s); libraries older than v2.1 are not used. The first Update Library after 13.0 reads the tags of songs with pictures and every cover again.
 - Convert all (only while Secret Settings > Conversion is on and the library has a song to convert): converts every song of that type. See Conversion below.
 - Output: Stereo (default) or Mono, for MP3 and GAC alike.
 - Volume Boost: Off (default) or On. On starts at 0 dB; set the level with Up / Down in Now Playing. Turning it off returns to 0 dB. Loud peaks are softened by a limiter instead of clipping; quiet recordings gain the most.
@@ -149,12 +148,12 @@ Songs, Artists, Albums, Genres, an artist's or album's list, Folders, playlists 
 - Reorder menus (A+DPAD): Off / On. A toggles it; default Off. The four independent orders are stored with configuration. Playlist/song swapping does not depend on this switch.
 - Auto-update library: Off / On. A toggles it; default Off. When On, Update Library runs by itself at every start (the screen shows Updating library..., then Home). Stored with configuration.
 - Show Songs: MP3 + GAC (default), only MP3 or only GAC; A changes it. Folders and the library (Songs, Artists, Albums, Genres, Search) then list only those files. When you leave Secret Settings with B after changing it, Update Library runs at once. Playlists keep all their songs.
-- Letter Box: Off (default) / On / Only L+DPAD; A changes it. Only L+DPAD shows the box only for L + Up / Down.
+- Folder order: Track number (default) / Name; A changes it. Track number: in Folders, the songs of a folder are listed by the disc and track numbers in their tags (MP3: ID3v2 TRCK / TPOS, else the ID3v1 track; GAC: the converter's track and disc); songs without a track number follow, alphabetically. Subfolders stay alphabetical. The tags are read when the folder is opened, so no Update Library is needed, but opening takes longer: 2000 songs about 8 s instead of 3 s with nothing playing, and about 65 s instead of 25 s while a 320 kbps MP3 plays (measured on the emulator; an album folder of 20 songs: about half a second more). Playing a folder, Next / Previous and R follow the same order. The letter steps (L + Up / Down) work only with Name. Name: every entry alphabetical, as before 16.0.
+- Folder file extension: On (default) / Off; A changes it. Off: Folders shows song names without .mp3 / .gac (the other lists never show them).
 - Rename files: Off (default) / On. On adds Rename to Song Options and to album, artist, genre and folder options.
 - Delete files: Off (default) / On. On adds Delete to Song Options and to album, artist, genre and folder options.
 - Conversion: Off (default) / MP3>GAC / GAC>MP3; A changes it. MP3>GAC adds Convert to GAC, GAC>MP3 adds Convert to MP3, wherever there is a song to convert: Song Options, album, artist, genre, folder and playlist options, and Settings > Convert all.
 - Hold START to unlock: On (default) / Off. On: START unlocks only when held 1 s (the screen stays black until then); a shorter press does nothing (a sleeping GBA sleeps again). Off: one START press unlocks.
-- Album cover long scan: On (default since 13.1) / Off. 13.1 switches it On once also where it was Off before; switched Off again, it stays Off. Off: one cover per album, from its first song with a usable picture. On: Update Library reads every song's own picture (MP3 or GAC; the same picture rules), so songs of one album with different pictures and songs without an album tag show their own; songs without a picture show the grey box; identical pictures are stored once. Update Library then takes longer. After switching it either way, the next Update Library (also Auto-update at start) reads every cover again.
 - Delete configuration: first A replaces that row with Sure?; a second A executes. B, moving away, or A+B cancels the question and stays in Secret Settings. This removes only /gbamp3/GBAMP3.SYS/STATE0.DAT, STATE1.DAT, QUEUE0.DAT and QUEUE1.DAT. The current song and Play Next are discarded; settings and menu orders reset to defaults. Playlist and music files remain.
 - Delete library index: the same confirmation and cancellation rules. This removes only /gbamp3/GBAMP3.SYS/LIB0.IDX, LIB1.IDX, QUEUE0.DAT and QUEUE1.DAT. The current song and Play Next are discarded; unrelated settings and menu orders are saved. After restarting, use Update Library to restore library browsing. Folder browsing and playlists remain available.
 - On success, the app says `Deletion succeeded. Restart system now.` No button works until you physically restart. A failure or partial removal instead says `Deletion failed. Restart system now.` and also locks the app; it never claims success. Missing files count as already absent. On a partial failure an older surviving slot may load after restart: inspect the card before retrying. The GBAMP3.SYS folder, music, GAC, playlist and unlisted files are never deletion targets.
@@ -193,7 +192,7 @@ Host tests run the production library, folder, queue, playlist, settings and tex
 
 ## About / licence
 
-gbamp3 15.0. Copyright (C) 2026 halimj. halimj.itch.io.
+gbamp3 16.0. Copyright (C) 2026 halimj. halimj.itch.io.
 
 gbamp3 is free software, licensed under the GNU General Public License version 3 or later (GPL-3.0-or-later), with an additional permission for linking with the Helix MP3 decoder (the text is in NOTICES.md). The Helix MP3 decoder is licensed under the RealNetworks Public Source License 1.0. No warranty: gbamp3 is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY.
 
