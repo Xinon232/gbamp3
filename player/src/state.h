@@ -27,6 +27,9 @@ struct AppState {
  * Folder order Name (clear: Numbers), Folder file extension Off (clear: On). */
 #define STATE_FOLDER_NAME 0x40u
 #define STATE_FOLDER_NO_EXT 0x80u
+/* 17.0 Folder order Track (Library): flags bits 3-4 both set (the former Letter
+ * Box bits; Name, new_playlist_top bit 6, wins over it). */
+#define STATE_FOLDER_LIBRARY 0x18u
 /* Defaults on missing/corrupt files. Returns 1 when a saved state was read. */
 int state_load(struct AppState *s);
 /* Two-slot write: the newer copy is only replaced after the other is committed. */

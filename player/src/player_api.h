@@ -17,6 +17,7 @@ void player_toggle(void);
 unsigned player_active(void);
 void player_pause(void);
 void player_next(void);
+void player_jump(int list,uint32_t i);   /* 17.0 Queue screen */
 void player_prev(void);
 void player_seek(int seconds);
 unsigned player_mode(void);
@@ -26,6 +27,7 @@ void player_set_stereo(unsigned stereo);
 unsigned player_search_field(void);
 void player_set_search_field(unsigned field);
 int player_play_next(const char *path);
+int player_add_queue(const char *path);   /* 17.0 Add to Queue */
 unsigned player_output_hz(void);          /* actual FIFO output rate */
 unsigned player_output_mono(void);
 /* Volume Boost (v0.9.5): on/off switch (Settings) and level 0..3 = 0/+3/+6/+9 dB
@@ -67,8 +69,8 @@ void player_conversion_toggle(void);
 unsigned player_hold_unlock(void);
 void player_hold_unlock_toggle(void);
 unsigned player_cover_scan(void);          /* 12.0 Album cover long scan (16.0: always 1) */
-unsigned player_folder_tracks(void);       /* 16.0 Folder order: 1 Track number, 0 Name */
-void player_folder_tracks_toggle(void);
+unsigned player_folder_order(void);        /* 17.0 Folder order: 0 Track number, 1 Track (Library), 2 Name */
+void player_folder_order_next(void);
 unsigned player_folder_ext(void);          /* 16.0 Folder file extension: 1 On, 0 Off */
 void player_folder_ext_toggle(void);
 unsigned player_ticks(void);               /* 16.78 MHz free-running counter (wraps after 256 s) */

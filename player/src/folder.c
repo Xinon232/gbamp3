@@ -28,9 +28,12 @@
 #include "diskio.h"
 unsigned folder_sort_epoch,folder_sort_busy;
 #include "meta.h"
-unsigned folder_tracks=1;   /* 16.0 Folder order: 1 Track number, 0 Name */
+unsigned folder_tracks=1;   /* 16.0 Folder order: 1 Track number, 0 Name; 17.0: 2 Track (Library) */
+int (*folder_library_track)(const char *,const char *,uint32_t,uint16_t *,uint16_t *);
+unsigned folder_library_hits;   /* tests: songs whose numbers came from the library */
 static void no_yield(void){}
 void (*folder_yield)(void)=no_yield;
+void (*folder_yield_floor)(void)=no_yield;   /* 17.0: only when the music runs low (inside a song's tags) */
 static int ext(const char *s,const char *e){unsigned n=strlen(s);return n>=5&&s[n-4]=='.'&&(s[n-3]|32)==e[0]&&(s[n-2]|32)==e[1]&&(s[n-1]|32)==e[2];}
 unsigned folder_song_mask=3;   /* v1.8 Show Songs: bit 0 MP3, bit 1 GAC */
 int folder_is_song(const char *name){return ((folder_song_mask&1)&&ext(name,"mp3"))||((folder_song_mask&2)&&ext(name,"gac"));}
@@ -312,9 +315,18 @@ unsigned folder_track_reads;   /* tests */
 static FIL tf;
 static uint32_t track_key(FIL *fp,unsigned is_gac){
  uint16_t t,d;
- if(meta_track(fp,is_gac,&t,&d)||!t)return 0xffffffffu;
+ /* 17.0: the music is fed between the tag's frames too (a pass inside it is seen by after_track: passes) */
+ meta_track_yield=folder_yield;int r=meta_track(fp,is_gac,&t,&d);meta_track_yield=0;
+ if(r||!t)return 0xffffffffu;
  folder_track_reads++;
  return (uint32_t)(d?d:1)<<16|t;
+}
+static uint32_t key_of(uint16_t t,uint16_t d){return t?(uint32_t)(d?d:1)<<16|t:0xffffffffu;}
+/* 17.0 Track (Library): the numbers Update Library stored, when it holds the song as it is. */
+static int from_library(const char *dir,const char *name,FSIZE_t size,uint32_t *tk){
+ uint16_t t,d;
+ if(folder_tracks!=2||!folder_library_track||size>0xffffffffu||folder_library_track(dir,name,(uint32_t)size,&t,&d))return -1;
+ folder_library_hits++;*tk=key_of(t,d);return 0;
 }
 /* The entry in `f` keeps its own fields (folder_keep() relies on them). */
 static uint32_t track_of(const DIR *parent,DWORD clust,FSIZE_t size,BYTE stat,unsigned is_gac){
@@ -350,7 +362,12 @@ static int emit(struct DirCursor **cs,unsigned n,const unsigned *g,unsigned mine
   if(len<5||lfn[len-4]!='.')return 0;
   unsigned a=lfn[len-3]|32u,b=lfn[len-2]|32u,c=lfn[len-1]|32u;
   if(!(((folder_song_mask&1)&&a=='m'&&b=='p'&&c=='3')||((folder_song_mask&2)&&a=='g'&&b=='a'&&c=='c')))return 0;
-  if(want_track(cs,n)){int k;tk=track_of(&cs[0]->dir,clust,size,stat,a=='g');if((k=after_track(cs,n,g,mine)))return k;}
+  if(want_track(cs,n)){int k;
+   static char nm[FF_LFN_BUF+1];unsigned o=0;   /* 17.0: the name in UTF-8 for the library (lfn[] holds no surrogates here) */
+   if(folder_tracks==2)for(unsigned i=0;i<len;i++){size_t w=utf8_put(nm+o,sizeof nm-1-o,lfn[i]);if(!w){o=0;break;}o+=w;}
+   nm[o]=0;
+   if(!o||from_library(cs[0]->path,nm,size,&tk))tk=track_of(&cs[0]->dir,clust,size,stat,a=='g');
+   if((k=after_track(cs,n,g,mine)))return k;}
  }
  for(unsigned i=0;i<n;i++)if(cs[i]->kind==kind)add(cs[i],P,sh,0,len,tk);
  return 0;
@@ -371,7 +388,7 @@ static int song_track(struct DirCursor **cs,unsigned n,const unsigned *g){
  f_track=0xffffffffu;
  if((f.fattrib&AM_DIR)||!wanted(FOLDER_SONGS,&f)||!want_track(cs,n))return 0;
  unsigned mine=passes,len=strlen(f.fname);
- f_track=track_of(&cs[0]->dir,f.fclust,f.fsize,f.fstat,is_gac_name(f.fname,len));
+ if(from_library(cs[0]->path,f.fname,f.fsize,&f_track))f_track=track_of(&cs[0]->dir,f.fclust,f.fsize,f.fstat,is_gac_name(f.fname,len));
  return after_track(cs,n,g,mine);
 }
 /* The entry that starts at place P, through f_readdir. 1 taken, else the pass's result. */
@@ -611,18 +628,27 @@ int folder_key(struct DirCursor *c,unsigned index,char *out,unsigned cap){
  * not sorted (the caller reads every name). */
 int folder_find(struct DirCursor *c,const char *path,const char *name,char *nm,unsigned cap){
  if(folder_sort_busy||c->sort_state!=1||c->sort_epoch!=folder_sort_epoch||!c->counted||!c->count)return -2;
- static uint8_t kb[65],want[32];static uint16_t w[16];uint32_t tk=0xffffffffu;
+ static uint8_t kb[65],want[32];static uint16_t w[16];uint32_t tks[2]={0xffffffffu,0xffffffffu};unsigned nt=1;
  unsigned rw=c->sort_rec/2,kw=rw-1,cnt=c->count;
- if(c->pre&&folder_open(&tf,path)==FR_OK)tk=track_key(&tf,is_gac_name(name,strlen(name)));
- fold_key((char*)kb,64,name);kb[64]=0;make_key(want,c->sort_rec-2,c->pre,tk,kb);
- for(unsigned i=0;i<kw;i++)w[i]=(uint16_t)(want[2*i]<<8|want[2*i+1]);   /* the records' words are swapped (order()) */
+ if(c->pre&&folder_open(&tf,path)==FR_OK){
+  /* the key the listing made: from the library (17.0 Track (Library)) or the tags; both are tried */
+  uint32_t lk;
+  if(!from_library(c->path,name,f_size(&tf),&lk)){tks[0]=lk;nt=2;}
+  tks[nt-1]=track_key(&tf,is_gac_name(name,strlen(name)));
+  if(nt==2&&tks[1]==tks[0])nt=1;
+ }
+ fold_key((char*)kb,64,name);kb[64]=0;
  const uint16_t *base=(const uint16_t*)(const void*)c->sort;
  #define CMP(i) ({const uint16_t *a_=base+(i)*rw;unsigned k_=0;while(k_<kw&&a_[k_]==w[k_])k_++;k_==kw?0:a_[k_]<w[k_]?-1:1;})
- unsigned lo=0,hi=cnt;
- while(lo<hi){unsigned mid=lo+(hi-lo)/2;if(CMP(mid)<0)lo=mid+1;else hi=mid;}
- for(unsigned i=lo;i<cnt&&CMP(i)==0;i++){
-  folder_yield();
-  if(!folder_name(c,i,nm,cap)&&!strcmp(nm,name))return (int)i;}
+ for(unsigned t=0;t<nt;t++){
+  make_key(want,c->sort_rec-2,c->pre,tks[t],kb);
+  for(unsigned i=0;i<kw;i++)w[i]=(uint16_t)(want[2*i]<<8|want[2*i+1]);   /* the records' words are swapped (order()) */
+  unsigned lo=0,hi=cnt;
+  while(lo<hi){unsigned mid=lo+(hi-lo)/2;if(CMP(mid)<0)lo=mid+1;else hi=mid;}
+  for(unsigned i=lo;i<cnt&&CMP(i)==0;i++){
+   folder_yield();
+   if(!folder_name(c,i,nm,cap)&&!strcmp(nm,name))return (int)i;}
+ }
  #undef CMP
  return -1;
 }

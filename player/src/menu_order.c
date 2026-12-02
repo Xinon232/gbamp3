@@ -65,9 +65,11 @@ static int visible(unsigned k,unsigned id,unsigned current,unsigned playlist){
  return k!=MENU_OPTIONS||((id!=OPTION_NEXT||!current)&&(id!=OPTION_REMOVE||playlist)
   &&(id!=OPTION_RENAME||(menu_order_files&1))&&(id!=OPTION_DELETE||(menu_order_files&2))&&(id!=OPTION_CONVERT||(menu_order_convert&2)));
 }
-unsigned menu_order_visible(const struct MenuOrder *m,unsigned k,unsigned current,unsigned playlist,uint8_t ids[8]){
+unsigned menu_order_visible(const struct MenuOrder *m,unsigned k,unsigned current,unsigned playlist,uint8_t ids[MENU_IDS]){
  if(k>=MENU_COUNT)return 0;
- unsigned n=0;for(unsigned i=0;i<count[k];i++){uint8_t id=m->order[k][i];if(visible(k,id,current,playlist))ids[n++]=id;}
+ unsigned n=0;for(unsigned i=0;i<count[k];i++){uint8_t id=m->order[k][i];if(visible(k,id,current,playlist)){ids[n++]=id;
+  if(k==MENU_OPTIONS&&id==OPTION_NEXT)ids[n++]=OPTION_QUEUE;   /* 17.0 */
+  else if(k==MENU_PLAYLIST_OPTIONS&&id==PLOPT_NEXT)ids[n++]=PLOPT_QUEUE;}}
  return n;
 }
 int menu_order_exchange(struct MenuOrder *m,unsigned k,unsigned id_a,unsigned id_b){
@@ -76,7 +78,8 @@ int menu_order_exchange(struct MenuOrder *m,unsigned k,unsigned id_a,unsigned id
  m->order[k][a]=(uint8_t)id_b;m->order[k][b]=(uint8_t)id_a;return 0;
 }
 int menu_order_swap(struct MenuOrder *m,unsigned k,unsigned from,unsigned to){
- uint8_t ids[8];unsigned n=menu_order_visible(m,k,0,1,ids);
+ uint8_t ids[MENU_IDS];unsigned n=menu_order_visible(m,k,0,1,ids),w=0;
+ for(unsigned i=0;i<n;i++)if(ids[i]!=OPTION_QUEUE)ids[w++]=ids[i];n=w;   /* 17.0: the saved entries' positions (Add to Queue is none) */
  if(from>=n||to>=n||from==to)return -1;
  return menu_order_exchange(m,k,ids[from],ids[to]);
 }

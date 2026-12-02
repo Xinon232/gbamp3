@@ -303,14 +303,62 @@ int library_word_song(uint32_t lo,uint32_t hi,unsigned qb,uint32_t i,uint32_t *i
  *id=le32(b);return *id<head.count?0:-1;
 }
 static uint32_t path_hash(const char *rel){return fnv(2166136261u,rel,strlen(rel));}
+static unsigned find_feeds;   /* 17.0: library_find() feeds the audio between its reads (Folders) */
 int library_find(const char *path,uint32_t *id){
  if(!src_open||memcmp(path,"0:/gbamp3/",10))return -1;
  const char *rel=path+10;uint32_t h=path_hash(rel),a=0,b=head.count;
- while(a<b){uint32_t m=a+(b-a)/2,x;if(library_perm(PERM_PATH,m,&x)||library_song(x,&probe_song))return -1;
+ while(a<b){uint32_t m=a+(b-a)/2,x;if(find_feeds)folder_yield();if(library_perm(PERM_PATH,m,&x)||library_song(x,&probe_song))return -1;
   uint32_t v=path_hash(probe_song.path+10);if(v<h)a=m+1;else b=m;}
  for(;a<head.count;a++){uint32_t x;if(library_perm(PERM_PATH,a,&x)||library_song(x,&probe_song))return -1;
   if(path_hash(probe_song.path+10)!=h)break;if(!strcmp(probe_song.path,path)){*id=x;return 0;}}
  return -1;
+}
+
+/* 17.0 Folder order: Track (Library). The track and disc of `name` in folder
+ * `dir` ("0:/gbamp3/..."), as Update Library stored them. Update Library
+ * walks every folder in the order its entries are on the card, as Folders
+ * reads them, so the folder's songs follow each other in the records (with
+ * the songs of its subfolders in between): after the first song, found with
+ * library_find(), each next song is the next record of this folder. 0 found
+ * (*track 0: none), -1 not in the library as it is now (a new song, or its
+ * size changed since): the caller reads the tags. */
+static char walk[STORAGE_PATH];   /* Update Library's folder path; idle otherwise (17.0: the song's path below) */
+static struct {uint32_t next,gen,dir;unsigned have,misses;} lt;   /* dir: FNV-1a of the folder's path */
+#define lt_full walk
+static int lt_record(uint32_t id,const uint8_t **r,unsigned *len){
+ uint32_t pos;if(record_pos(id,&pos)||read_record_at(pos,rec_tmp,len))return -1;
+   /* (no checksum here: 0.9 ms a song in ROM code; the path and size must match) */
+ {unsigned i=REC_HEAD;while(i<*len&&rec_tmp[i])i++;if(i>=*len)return -1;}   /* the path ends inside the record */
+ *r=rec_tmp;return 0;
+}
+static int lt_take(const uint8_t *r,uint32_t size,uint16_t *track,uint16_t *disc){
+ if(le32(r+4)!=size)return -1;   /* changed since the last Update Library */
+ *track=(uint16_t)(r[20]|r[21]<<8);*disc=(uint16_t)(r[22]|r[23]<<8);return 0;
+}
+int library_folder_track(const char *dir,const char *name,uint32_t size,uint16_t *track,uint16_t *disc){
+ if(!src_open||!folder_join(lt_full,dir,name)||memcmp(lt_full,"0:/gbamp3/",10))return -1;
+ uint32_t dh=fnv(2166136261u,dir,strlen(dir));
+ if(lt.gen!=head.generation||lt.dir!=dh){lt.gen=head.generation;lt.dir=dh;lt.have=0;lt.misses=0;}
+ const char *rel=lt_full+10;unsigned dl=strlen(dir)>10?strlen(dir)-10:0;   /* the folder, relative ("" at the top) */
+ const uint8_t *r;unsigned len;
+ if(lt.have){
+  /* The next records: this song, or songs of a subfolder before it. */
+  for(uint32_t id=lt.next,k=0;id<head.count&&k<4096;id++,k++){
+   if(k&&!(k&7))folder_yield();   /* a subfolder's songs skipped: the audio is fed */
+   if(lt_record(id,&r,&len))break;
+   const char *p=(const char *)r+REC_HEAD;
+   if(!strcmp(p,rel)){lt.next=id+1;return lt_take(r,size,track,disc);}
+   if(dl&&(memcmp(p,rel,dl)||p[dl]!='/'))break;   /* another folder: not here (the record buffer is REC_MAX bytes) */
+   if(!strchr(p+(dl?dl+1:0),'/'))break;            /* a song of this folder: not in the order expected */
+  }
+ }
+ if(lt.misses>=4)return -1;   /* songs the library does not hold: no more searches in this folder */
+ uint32_t id;
+ find_feeds=1;int e=library_find(lt_full,&id);find_feeds=0;   /* (a pass inside the feeding restarts the caller's pass: what is returned then is not used) */
+ if(e){lt.misses++;return -1;}
+ if(lt_record(id,&r,&len))return -1;
+ lt.next=id+1;lt.have=1;
+ return lt_take(r,size,track,disc);
 }
 
 /* ---- update ---- */
@@ -357,7 +405,6 @@ FRESULT library_open(FIL *f,const char *path,BYTE mode){
 }
 /* Walk state */
 static DIR dirs[16];
-static char walk[STORAGE_PATH];
 static unsigned lens[16];
 static uint32_t old_cursor;
 static struct SongMeta meta;

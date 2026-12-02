@@ -381,6 +381,12 @@ void player_play(const struct QueueSource *src,uint32_t index){
  if(queue_current(path_buf)){return;}
  audio_stop();change_track(path_buf,0);if(!stats.fatal)audio_start();
 }
+/* 17.0 Queue screen: play an item (list: 0) or list song (list: 1) now. */
+void player_jump(int list,uint32_t i){
+ clear_error();
+ if(!(list?queue_list_jump(i,path_buf):queue_item_jump((unsigned)i,path_buf)))return;
+ audio_stop();change_track(path_buf,0);if(!stats.fatal)audio_start();
+}
 void player_pause(void){if(started&&!ended)audio_stop();}
 void player_toggle(void){
  clear_error();
@@ -493,8 +499,15 @@ void player_hold_unlock_toggle(void){app.new_playlist_top^=2u;state_dirty=1;}
 unsigned player_cover_scan(void){return 1u;}
 /* 16.0 Secret Settings > Folder order: Numbers (bit 6 clear, the default and in
  * older files) or Name; Folder file extension: On (bit 7 clear) or Off. */
-unsigned player_folder_tracks(void){return !(app.new_playlist_top&STATE_FOLDER_NAME);}
-void player_folder_tracks_toggle(void){app.new_playlist_top^=STATE_FOLDER_NAME;folder_tracks=player_folder_tracks();folder_sort_epoch++;folder_changed();state_dirty=1;}
+/* 17.0: 0 Track number (default), 1 Track (Library), 2 Name. */
+unsigned player_folder_order(void){return (app.new_playlist_top&STATE_FOLDER_NAME)?2u:(app.flags&STATE_FOLDER_LIBRARY)==STATE_FOLDER_LIBRARY?1u:0u;}
+static unsigned folder_mode(void){static const unsigned m[3]={1,2,0};return m[player_folder_order()];}   /* folder_tracks */
+void player_folder_order_next(void){
+ unsigned o=(player_folder_order()+1)%3;
+ app.new_playlist_top=(uint8_t)((app.new_playlist_top&~STATE_FOLDER_NAME)|(o==2?STATE_FOLDER_NAME:0));
+ app.flags=(uint8_t)((app.flags&~STATE_FOLDER_LIBRARY)|(o==1?STATE_FOLDER_LIBRARY:0));
+ folder_tracks=folder_mode();folder_sort_epoch++;folder_changed();state_dirty=1;
+}
 unsigned player_folder_ext(void){return !(app.new_playlist_top&STATE_FOLDER_NO_EXT);}
 void player_folder_ext_toggle(void){app.new_playlist_top^=STATE_FOLDER_NO_EXT;state_dirty=1;}
 static struct DirCursor queue_dir;static int resolve(const struct QueueSource *src,uint32_t i,char *out);
@@ -714,6 +727,11 @@ int player_delete_library(void){
  if(state_save(&app)||state_save(&app))e=-1;
  return e;
 }
+/* 17.0 Add to Queue: after every Play Next / queued song; with nothing playing, it plays. */
+int player_add_queue(const char *path){
+ if(!started||ended)return player_play_next(path);
+ return queue_add_queue(path);
+}
 int player_play_next(const char *path){
  if(!started||ended){struct QueueSource *s=&tmp_src;unsigned k=strlen(path);if(k>=STORAGE_PATH)return -1;memset(s,0,sizeof(*s));s->kind=QUEUE_SINGLE;memcpy(s->text,path,k+1);player_play(s,0);return 0;}
  return queue_play_next(path);
@@ -748,6 +766,7 @@ int player_update_library(LibraryProgress cb){
  library_long_scan=player_cover_scan();library_cover_rebuild=library_long_scan!=((app.new_playlist_top>>4)&1u);
  int e=library_update(cb);
  if(!e&&library_cover_rebuild){app.new_playlist_top^=16u;state_dirty=1;}   /* 12.0: built as set */
+ if(!e&&folder_tracks==2){folder_sort_epoch++;folder_changed();}   /* 17.0 Track (Library): folders take the new numbers */
  /* v0.9.8 telemetry: update time (covers included), pictures decoded. */
  stats.update_cycles=ticks()-t;stats.cover_decodes=library_cover_decodes;stats.library_songs=library_count();
  upd_tick();upd_on=0;stats.update_ms=(uint32_t)(upd_sum*1000u/16777216u);
@@ -815,9 +834,14 @@ static void queue_dir_ready(void){
 }
 /* Called from long UI/library work: latch keys, decode only when the buffer
  * is getting low (4096 samples: 0.5 s of MP3 output, 93 ms at 44151 Hz). */
+static void underrun_recover(void);
 static void service(unsigned low){
  input_poll((uint16_t)keys_now());
- for(unsigned k=0;k<2&&!stats.paused&&!stats.fatal&&!transition_end&&wr-rd<low;k++)pump();
+ /* 17.0: below the floor (1/8 s) up to 8 decode steps, else 2: long card work between the calls
+  * (a folder's tags read with big covers) no longer drains the music step by step; an underrun is
+  * recovered here too, so the music does not stay silent until that work ends. */
+ underrun_recover();
+ for(unsigned k=0,m=wr-rd<SCROLL_MIN_BUFFER?8u:2u;k<m&&!stats.paused&&!stats.fatal&&!transition_end&&wr-rd<low;k++)pump();
 }
 void player_service(void){if(upd_on)upd_tick();service(stats.cache_audio?FILL:8192u);}   /* MP3: 0.25 s at 32768 Hz (v1.1) */
 /* v1.8: only below the list floor (1/8 s): drawing a screen behind the blank
@@ -849,7 +873,7 @@ static FILINFO stat_info;
 static void restore_state(void){
  state_load(&app);
  folder_song_mask=app.song_types==1?1u:app.song_types==2?2u:3u;   /* v1.8 Show Songs */
- folder_tracks=player_folder_tracks();   /* 16.0 Folder order */
+ folder_tracks=folder_mode();folder_library_track=library_folder_track;   /* 16.0 Folder order (17.0: three) */
  stats.sound_mode=app.stereo?3u:1u;stats.cache_sound_mode=stats.sound_mode;stats.output_mode=player_sound_mono(stats.sound_mode);
  queue_set_mode(app.mode);stats.browser_order=queue_mode;
  boost_apply_level();   /* nothing plays yet: only sets the gain */
@@ -888,7 +912,7 @@ static unsigned new_frame(void){
 int main(void){R16(0x4000208)=0;R16(0x4000204)=0x40c0;R16(0x400010a)=0;R16(0x400010e)=0;R16(0x4000108)=0;R16(0x400010c)=0;R16(0x400010e)=0x84;R16(0x400010a)=0x80;
  unsigned sp;__asm__ volatile("mov %0,sp":"=r"(sp));for(unsigned p=(unsigned)&__iwram_end;p<((sp-128)&~3u);p+=4)R32(p)=0xa55aa55a;for(unsigned p=0x3007e00;p<0x3007fa0;p+=4)R32(p)=0x5aa55aa5;
  stats.magic=0x5254504c;stats.min_queue=0xffffffffu;stats.clock_base=1536;stats.clock_rem=0;stats.paused=1;stats.sound_mode=3;stats.cache_sound_mode=3;stats.output_mode=0;
- queue_resolve=resolve;folder_yield=player_service;storage_opener=folder_open;
+ queue_resolve=resolve;folder_yield=player_service;folder_yield_floor=player_service_floor;storage_opener=folder_open;
  app.stereo=1;menu_order_reset(&app.menus);
  {unsigned n;uint8_t *z=library_scratch(&n);folder_sort_area(&queue_dir,z+n/2+n/8,n/2-n/8);}   /* 24 KB */
  ui_init();

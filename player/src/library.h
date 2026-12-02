@@ -43,6 +43,10 @@ int library_word_range(const char *query,uint32_t *lo,uint32_t *hi,unsigned *qb,
 int library_word_song(uint32_t lo,uint32_t hi,unsigned qb,uint32_t i,uint32_t *id);
 /* Record id of a full path, or -1. */
 int library_find(const char *path,uint32_t *id);
+/* 17.0 Folder order Track (Library): song `name` of folder `dir` (full path),
+ * `size` bytes on the card: its track and disc from the library. -1 when the
+ * library does not hold it as it is (the caller reads its tags). */
+int library_folder_track(const char *dir,const char *name,uint32_t size,uint16_t *track,uint16_t *disc);
 /* v0.9.8: the album cover of song `id` (MP3 songs of an album with a usable
  * embedded JPEG), 64x64 RGB555 values. 0, or -1 when it has none. */
 int library_cover(uint32_t id,volatile uint16_t *out);   /* v1.8: 64x64 (a v4/v5 index's 32x32 doubled); out may be VRAM */

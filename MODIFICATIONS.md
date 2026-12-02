@@ -1,5 +1,67 @@
 # Modification record
 
+## 17.0 — halimj, 2026-11-29
+
+Based on 16.0. No third-party source changed.
+
+- Add to Queue (`queue.c`, `queue.h`, `main.c`, `ui.c`, `menu_order.c`,
+  `menu_order.h`, `player_api.h`): the Play Next paths live in the 32
+  existing slots; `up[]` holds the slots of the songs still to come, in
+  order (Play Next inserts at the front, `queue_add_queue()` appends).
+  `queue_set()` moves the songs to come into slots 0..n-1 (swapped byte by
+  byte, no buffer) for `queue_overlay_import()`. Add to Queue is no saved
+  menu entry (the saved orders keep 8): `menu_order_visible()` shows it
+  right after Play Next (`OPTION_QUEUE` / `PLOPT_QUEUE`, id 8), `reorder()`
+  moves a row past it with Play Next and never moves it alone. Collection
+  options: row 3 (`CO_QUEUE`, `coll_add_queue()`).
+- `meta_track()` (`meta.c`): no ID3v1 track (a seek to the end of the file:
+  on FAT the whole cluster chain; `tests/test_stress_ui.py` with Volume
+  Boost lost a key in 16.0 behind that stall, 15.0 and 17.0 pass).
+- Play history (`queue.c`): 17 entries (16 back and the current song) of
+  base index, shuffle step and slot (a Play Next / queued song's slot stays
+  taken while the history holds it; a new song takes the oldest such slot
+  when none is free; the playing song's never). `queue_next()` goes forward
+  through the history first (not at the end of a song in Repeat One),
+  `queue_prev()` back; with nothing before, the list's previous song as
+  before (a wrap from the first song to the last starts the history anew,
+  so the end of the list still stops). A new list, a playlist edit and
+  `queue_restart()` clear it. 436 bytes of EWRAM left.
+
+- Folder order Track (Library) (`library.c`, `library.h`, `folder.c`,
+  `folder.h`, `main.c`, `state.c`, `state.h`, `ui.c`, `player_api.h`):
+  `folder_tracks` 2. `library_folder_track()` gives a song's track and disc
+  from the index: Update Library walks every folder in its card order, as
+  Folders reads it, so after the folder's first song (found with
+  `library_find()`, which then feeds the audio between its reads) each next
+  song is the next record of the folder (a subfolder's songs in between are
+  skipped). A record is used only when its path and file size match (no
+  record checksum here: 0.3 ms a song). Songs not held, or after four
+  failed searches in a folder, are read from their tags (`track_of`).
+  The folder pass asks `folder_library_track` (set by `main.c`) before the
+  tags; `folder_find()` tries the library's key and the tags' key.
+- Setting storage: Track (Library) is `flags` bits 3-4 both set (the former
+  Letter Box bits; a value no version saved, 15.0 and 16.0 cleared it); Name
+  (`new_playlist_top` bit 6) wins. Secret Settings row 3 cycles Track number,
+  Track (Library), Name. After Update Library the folders are read again in
+  Track (Library).
+- Tests: `tests/test_v170_queue.c` / `.py` (host, new): Play Next and Add
+  to Queue order, Left / Right through the history (queued, Play Next,
+  list and shuffled songs), 16 back, a new list, Repeat One, slots, the
+  songs to come kept across a new list. `tests/test_v170_queue_guest.py`
+  (new): the user's case on the exact ROM (Song Options Play Next / Add to
+  Queue, Right, Left, Right). Rows after Play Next moved down by one in
+  `test_v11_playlists`, `test_v19`, `test_v191`, `test_v20_conv`,
+  `test_v13_search.c`, `test_v13_policy.c` (16.0's Secret Settings rows
+  too in `test_v19`, `test_v191`, `test_v20_conv`; 16.0's folder order and
+  settings bits in `test_core_host`, `test_v11_list_order`, `test_v11_prune`).
+- Tests: `tests/test_v160_secret_guest.py`: Track (Library) after Update
+  Library with a song retagged at the same size (its library number used)
+  and a new song (its tags used), against Track number; R; the setting
+  saved. `tests/test_v12_folder.c`: every case also with a library that
+  holds no song, and the `tracks` folder with one that holds one (its
+  number used, `folder_find()` on every song).
+  `tests/measure_v160_folder_order.py`: Track (Library) after Update Library.
+
 ## 16.0 — halimj, 2026-11-28
 
 Based on 15.0. No third-party source changed.

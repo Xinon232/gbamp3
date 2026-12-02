@@ -2,9 +2,12 @@
 #pragma once
 #include <stdint.h>
 enum {MENU_HOME,MENU_SETTINGS,MENU_OPTIONS,MENU_PLAYLIST_OPTIONS,MENU_COUNT};
-enum {OPTION_PLAY,OPTION_NEXT,OPTION_ADD,OPTION_INFO,OPTION_REMOVE,OPTION_RENAME,OPTION_DELETE,OPTION_CONVERT};   /* v1.9: file Rename / Delete; v2.0 Convert */
+enum {OPTION_PLAY,OPTION_NEXT,OPTION_ADD,OPTION_INFO,OPTION_REMOVE,OPTION_RENAME,OPTION_DELETE,OPTION_CONVERT,OPTION_QUEUE,OPTION_LIST};   /* v1.9: file Rename / Delete; v2.0 Convert; 17.0 Add to Queue, Add List to Playlist (no saved entries) */
 /* v1.9 Playlist Options: stable IDs 0-2 as before, 3-6 new (shown after Play). */
-enum {PLOPT_PLAY,PLOPT_RENAME,PLOPT_DELETE,PLOPT_SHUFFLE,PLOPT_NEXT,PLOPT_ADD,PLOPT_INFO,PLOPT_CONVERT};   /* v2.0 Convert */
+enum {PLOPT_PLAY,PLOPT_RENAME,PLOPT_DELETE,PLOPT_SHUFFLE,PLOPT_NEXT,PLOPT_ADD,PLOPT_INFO,PLOPT_CONVERT,PLOPT_QUEUE};   /* v2.0 Convert; 17.0 Add to Queue */
+/* 17.0: Add to Queue (OPTION_QUEUE, PLOPT_QUEUE) is no saved entry: it is shown
+ * right after Play Next and moves with it (the saved orders keep 8 entries). */
+#define MENU_IDS 9   /* visible rows at most */
 /* v2.0 Settings: Convert all (stable ID 7, after Update Library). */
 #define SETTING_CONVERT_ALL 7
 /* v1.9: Song Options shows Rename (bit 0) / Delete (bit 1) only when the
@@ -22,7 +25,7 @@ void menu_order_reset(struct MenuOrder *m);
 /* v1.6: orders saved before "Show songs as" existed get it before About. */
 void menu_order_upgrade(struct MenuOrder *m);   /* v1.9: also the new Playlist Options entries; v2.0: the Convert rows */
 int menu_order_validate(const struct MenuOrder *m);
-unsigned menu_order_visible(const struct MenuOrder *m,unsigned menu,unsigned current,unsigned in_playlist,uint8_t ids[8]);
+unsigned menu_order_visible(const struct MenuOrder *m,unsigned menu,unsigned current,unsigned in_playlist,uint8_t ids[MENU_IDS]);
 /* Swap visible neighbours, retaining the relative order of hidden items. */
 int menu_order_swap(struct MenuOrder *m,unsigned menu,unsigned from,unsigned to);
 int menu_order_exchange(struct MenuOrder *m,unsigned menu,unsigned id_a,unsigned id_b);

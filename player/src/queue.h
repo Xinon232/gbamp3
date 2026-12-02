@@ -27,12 +27,16 @@ int queue_current(char *out);     /* path of the current item */
 /* Advance. manual: user RIGHT (NORMAL/SHUFFLE wrap to a new start).
  * Returns 1 with the new current path, 0 at the natural end (stopped). */
 int queue_next(int manual,char *out);
-/* Previous item (caller already decided not to restart). Returns 1, or 0 when
- * the current item stays (first item in NORMAL / pass start in SHUFFLE). */
+/* Previous item (caller already decided not to restart): 17.0 the song that
+ * played before (up to 16 back since the list started), else the list's
+ * previous one. Returns 1, or 0 when the current item stays (first item in
+ * NORMAL / pass start in SHUFFLE). Next goes forward through that history first. */
 int queue_prev(char *out);
 /* After a natural end: start again (NORMAL/REPEAT: first item; SHUFFLE: new pass). */
 int queue_restart(char *out);
 int queue_play_next(const char *path);
+/* 17.0 Add to Queue: after every Play Next / queued song still to come. -1 full. */
+int queue_add_queue(const char *path);
 void queue_set_mode(unsigned mode);
 /* Playlist edits while its queue plays: removal/move of base entries. */
 void queue_playlist_removed(uint32_t playlist,uint32_t index);
@@ -47,5 +51,13 @@ char *queue_overlay_current(void);       /* path of the playing Play Next song *
 /* After queue_set(): n imported entries; on: the current song came from Play Next. */
 void queue_overlay_import(unsigned n,unsigned on);
 void queue_pn_touch(void);   /* v1.9: entries edited in place (renamed files): save the list */
+/* 17.0 Queue screen: the history's songs and the songs to come (items),
+ * then the list from queue_list_next() (count when no fixed next songs). */
+enum {QITEM_PLAYED,QITEM_CURRENT,QITEM_TO_COME,QITEM_WAITING};
+unsigned queue_items(unsigned *current);
+int queue_item(unsigned i,char *out,unsigned *kind);
+uint32_t queue_list_next(void);
+int queue_item_jump(unsigned i,char *out);
+int queue_list_jump(uint32_t index,char *out);
 /* Resolver for library/folder/playlist entries (set by main). */
 extern int (*queue_resolve)(const struct QueueSource *src,uint32_t index,char *out);

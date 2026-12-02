@@ -153,7 +153,10 @@ static __attribute__((noinline)) int id3v1(FIL *f,struct SongMeta *m){
 }
 /* 16.0 Folder order: Track number. Only the track and disc numbers (0:
  * none), read as meta_read() reads them: GACMETA3, else ID3v2 TRCK / TPOS
- * (frame headers only, pictures skipped), else the ID3v1.1 track. */
+ * (frame headers only, pictures skipped). 17.0: not the ID3v1.1 track: it
+ * is at the end of the file, and on FAT reaching it walks the file's whole
+ * cluster chain (a 12 MB song: 0.9 s while music plays). */
+void (*meta_track_yield)(void);
 int meta_track(FIL *f,unsigned is_gac,uint16_t *track,uint16_t *disc){
  static unsigned char b[128];unsigned got;*track=*disc=0;
  if(is_gac){   /* (the header and the block's start; Update Library checks the whole block) */
@@ -186,12 +189,10 @@ int meta_track(FIL *f,unsigned is_gac,uint16_t *track,uint16_t *disc){
     found|=kind;
    }
    pos+=hs+n;
+   if(n>32768&&meta_track_yield)meta_track_yield();   /* 17.0: after a big frame (a cover): the music before the reads that walk past it */
   }
-  if(*track)return 0;
+  return 0;
  }
- FSIZE_t size=f_size(f);
- if(size>=128){if(rd(f,(unsigned)size-128,b,128,&got)||got<128)return -1;
-  if(!memcmp(b,"TAG",3)&&b[125]==0&&b[126])*track=b[126];}
  return 0;
 }
 /* First frame header at or after `at`, within 4 KiB. */

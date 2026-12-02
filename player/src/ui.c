@@ -27,7 +27,7 @@
 #define DEPTH 12
 enum {T_HOME,T_NOW,T_SETTINGS,T_ABOUT,T_SONGS,T_GROUPS,T_ARTIST,T_FOLDER,T_PLAYLISTS,T_PLAYLIST,
       T_ADDTO,T_OPTIONS,T_PLOPTIONS,T_CONFIRM,T_INFO,T_NAME,T_SEARCH,T_SECRET,T_RESTART,
-      T_COPTIONS};   /* v1.9: options of an album, artist, genre or folder */
+      T_COPTIONS,T_QUEUE};   /* v1.9: options of an album, artist, genre or folder; 17.0 the Queue screen */
 enum {F_FOLDER=1,F_PLAY=2,F_GREY=4,F_SEP=8};   /* 11.0 F_SEP: a grey line on the row's top pixel line (after + New Playlist / + Add Songs) */
 enum {NAME_CREATE,NAME_CREATE_ADD,NAME_RENAME,NAME_FILE,NAME_TAG};   /* v1.9 NAME_FILE: rename a song file or folder; v1.9.1 NAME_TAG: album / artist / genre */
 struct Screen {
@@ -43,7 +43,7 @@ static struct QueueSource opt_src;static uint32_t opt_src_index;
 /* v1.9: the songs an options screen acts on (album, artist, genre, folder,
  * playlist or one song): one at a time, like opt_src. */
 enum {CK_ALBUM,CK_ARTIST,CK_GENRE,CK_FOLDER,CK_PLAYLIST,CK_SONG};
-enum {CO_PLAY,CO_SHUFFLE,CO_NEXT,CO_ADD,CO_INFO,CO_RENAME,CO_DELETE,CO_CONVERT};   /* v2.0 Convert */
+enum {CO_PLAY,CO_SHUFFLE,CO_NEXT,CO_ADD,CO_INFO,CO_RENAME,CO_DELETE,CO_CONVERT,CO_QUEUE};   /* v2.0 Convert; 17.0 Add to Queue */
 static struct QueueSource coll_src;static uint8_t coll_kind;static uint32_t coll_albums;static char coll_path[STORAGE_PATH];
 /* v2.0 conversion batches (see "v2.0 conversion" below). */
 enum {CB_QUEUE,CB_FOLDER,CB_ALL};
@@ -98,13 +98,15 @@ static unsigned rc_need,rc_unchecked;   /* rc_unchecked: playlist rows whose son
 static int long_list(const struct Screen *s);
 static void ensure_visible(struct Screen *s);
 static void box_off(void);
-/* Song lists: a permutation range, or (v1.2) Search in word mode. */
+/* Song lists: a permutation range, or (v1.2) Search in word mode (17.0:
+ * also a Songs list R opened on the results the music plays from, p2 = 1). */
+static int words_list(const struct Screen *s){return (s->type==T_SEARCH||s->type==T_SONGS)&&s->p2;}
 static int list_song_id(const struct Screen *s,uint32_t i,uint32_t *id){
- if(s->type==T_SEARCH&&s->p2)return library_word_song(s->p1,s->p3,s->p0,i,id);
+ if(words_list(s))return library_word_song(s->p1,s->p3,s->p0,i,id);
  return library_perm(s->p0,s->p1+i,id);
 }
 static void list_source(struct QueueSource *q,const struct Screen *s){
- if(s->type==T_SEARCH&&s->p2){q->kind=QUEUE_WORDS;q->perm=(uint8_t)s->p0;q->start=s->p1;q->playlist=s->p3;}
+ if(words_list(s)){q->kind=QUEUE_WORDS;q->perm=(uint8_t)s->p0;q->start=s->p1;q->playlist=s->p3;}
  else{q->kind=QUEUE_LIBRARY;q->perm=(uint8_t)s->p0;q->start=s->p1;}
  q->count=s->count;q->generation=library_generation();
 }
@@ -171,12 +173,15 @@ static int menu_kind(const struct Screen *s){
  switch(s->type){case T_HOME:return MENU_HOME;case T_SETTINGS:return MENU_SETTINGS;
   case T_OPTIONS:return MENU_OPTIONS;case T_PLOPTIONS:return MENU_PLAYLIST_OPTIONS;default:return -1;}
 }
+_Static_assert(OPTION_QUEUE==PLOPT_QUEUE,"one id for Add to Queue in both menus");
 static unsigned menu_id(const struct Screen *s,unsigned i){
  int kind=menu_kind(s);if(kind<0)return i;
  menu_order_files=player_file_ops();   /* v1.9: Song Options Rename / Delete */
  menu_order_convert=(s->type==T_SETTINGS&&conv_all_shown()?1u:0u)|(s->type==T_OPTIONS&&conv_source(s->path)?2u:0u)|(s->type==T_PLOPTIONS&&s->p2?4u:0u);   /* v2.0 */
- uint8_t ids[8];unsigned n=menu_order_visible(player_menus(),(unsigned)kind,
+ uint8_t ids[MENU_IDS+1];unsigned n=menu_order_visible(player_menus(),(unsigned)kind,
   s->type==T_OPTIONS&&s->p2,s->type==T_OPTIONS&&s->aux,ids);
+ /* 17.0: Add List to Playlist (no saved entry) right after Add to Playlist, in Song Options opened from a list */
+ if(s->type==T_OPTIONS&&s->has_src)for(unsigned k=0;k<n;k++)if(ids[k]==OPTION_ADD){memmove(ids+k+2,ids+k+1,n-k-1);ids[k+1]=OPTION_LIST;n++;break;}
  return i<n?ids[i]:0;
 }
 static unsigned menu_position(const struct Screen *s,unsigned id){
@@ -188,17 +193,20 @@ static const char *group_name(unsigned kind,const struct LibSong *s){
  return kind==GROUP_ARTISTS?library_artist(s->artist):kind==GROUP_GENRES?library_genre(s->genre):library_album(s->album);
 }
 static int options_current(const struct Screen *s){const struct NowPlaying *n=player_now();return player_loaded()&&n->valid&&n->key==storage_key(s->path);}
-static unsigned option_count(const struct Screen *s){unsigned f=player_file_ops();return (s->p2?3u:4u)+(s->aux?1u:0u)+(f&1)+(f>>1&1)+(conv_source(s->path)?1u:0u);}
+static unsigned option_count(const struct Screen *s){unsigned f=player_file_ops();return (s->p2?3u:5u)+(s->aux?1u:0u)+(f&1)+(f>>1&1)+(conv_source(s->path)?1u:0u)+(s->has_src?1u:0u);}
 /* v1.9 collection options: Play, Shuffle Play, Play Next, Add to Playlist,
  * Info; Rename (folders) and Delete when switched on in Secret Settings. */
 static unsigned coll_rename(void){return (coll_kind==CK_FOLDER||coll_kind<=CK_GENRE)&&(player_file_ops()&1);}   /* v1.9.1: albums, artists, genres too */
 static unsigned coll_conv;   /* v2.0: the open collection options show Convert (after Info) */
-static unsigned coll_count(void){return 5u+coll_conv+coll_rename()+(player_file_ops()>>1&1);}
-static unsigned coll_id(uint32_t i){if(i<5)return i;i-=5;if(coll_conv){if(!i)return CO_CONVERT;i--;}return i==0&&coll_rename()?CO_RENAME:CO_DELETE;}
+static unsigned coll_count(void){return 6u+coll_conv+coll_rename()+(player_file_ops()>>1&1);}
+static unsigned coll_id(uint32_t i){static const uint8_t first[6]={CO_PLAY,CO_SHUFFLE,CO_NEXT,CO_QUEUE,CO_ADD,CO_INFO};   /* 17.0: Add to Queue after Play Next */
+ if(i<6)return first[i];i-=6;if(coll_conv){if(!i)return CO_CONVERT;i--;}return i==0&&coll_rename()?CO_RENAME:CO_DELETE;}
 static const char *conv_label(void){return player_conversion()==2?"Convert to MP3":"Convert to GAC";}
 static const char *option_label(const struct Screen *s,unsigned id){
  static const char *const o[]={"Play","Play Next","Add to Playlist","Song Info","Remove from Playlist","Rename","Delete"};
  if(id==OPTION_CONVERT)return conv_label();
+ if(id==OPTION_QUEUE)return "Add to Queue";
+ if(id==OPTION_LIST)return "Add List to Playlist";   /* 17.0 */
  return id==OPTION_PLAY&&s->p2?"Play / Pause":o[id];
 }
 /* v1.6 Show songs as File Names: the file name without ".mp3" / ".gac". */
@@ -210,6 +218,38 @@ static const char *file_label(const char *path){
  return b;
 }
 static const char *song_label(const struct LibSong *s){return player_song_files()?file_label(s->path):s->title;}
+/* ---------- 17.0 the Queue screen ----------
+ * p0 items (queue_items: played, playing, Right's songs again, Play Next and
+ * queued songs to come), p1 the list's place after them (queue_list_next),
+ * p2 the "Next from" row shown, p3 queue_sig() when it was read. */
+#define COLL_QUEUE 0xeeu   /* coll_src.kind: the Queue screen's items (Add List to Playlist) */
+static int queue_screen_wanted(void){return queue_overlay_count()||queue_on_overlay();}
+static uint32_t queue_sig(void){unsigned cur=0,n=queue_items(&cur);return n*0x9e3779b1u^cur*0x85ebca6bu^queue_list_next()*0xc2b2ae35u^queue_index()*31u^(uint32_t)queue_on_overlay()^queue_count()*977u;}
+static const char *queue_label(const char *path){uint32_t id;if(!library_find(path,&id)&&!library_song(id,&song))return song_label(&song);return file_label(path);}
+static const char *range_title(const struct QueueSource *q);
+static const char *last_slash(const char *p);
+/* The name of the list the music goes on with. */
+static const char *source_name(void){
+ const struct QueueSource *q=queue_source();
+ if(q->kind==QUEUE_WORDS)return "Search results";
+ if(q->kind==QUEUE_LIBRARY){unsigned all=(q->perm==PERM_TITLE||q->perm==PERM_FILE)&&q->start==0&&q->count==library_count();return all?"Songs":range_title(q);}
+ if(q->kind==QUEUE_FOLDER){const char *l=last_slash(q->text);return !strcmp(q->text,"0:/gbamp3")||!l?"Folders":l+1;}
+ if(q->kind==QUEUE_PLAYLIST)for(unsigned k=0;k<playlist_count();k++){uint32_t id;if(!playlist_info(k,&id,name_buf)&&id==q->playlist)return name_buf;}
+ return "the list";
+}
+static const char *next_from_label(void){
+ static char t[PLAYLIST_NAME+24];const char *x=source_name();unsigned a=11,b=strlen(x);if(b>PLAYLIST_NAME)b=PLAYLIST_NAME;
+ memcpy(t,"Next from: ",a);memcpy(t+a,x,b);t[a+b]=0;
+ if(player_mode()==MODE_SHUFFLE)memcpy(t+a+b," (shuffled)",12);
+ return t;
+}
+static char qpath[STORAGE_PATH];
+/* Row i of the Queue screen: 0 a song (path in qpath, *kind), 1 the "Next from" row, -1 none. */
+static int queue_screen_row(const struct Screen *s,uint32_t i,unsigned *kind){
+ if(i<s->p0)return queue_item(i,qpath,kind)?-1:0;
+ if(s->p2&&i==s->p0)return 1;
+ *kind=QITEM_WAITING+1;return queue_path(s->p1+(i-s->p0-s->p2),qpath)?-1:0;
+}
 /* v1.8: "+ New Playlist" is the last row of Playlists / Add to Playlist, or
  * the first (Secret Settings reordering, A + Up); pl_index: the playlist of
  * row i. */
@@ -264,19 +304,23 @@ static void row(const struct Screen *s,uint32_t i,char *out,unsigned cap,uint8_t
    t=settings_rows[i];break;
   case T_ARTIST:t=i?"Albums":"All Songs";break;
   case T_OPTIONS:t=option_label(s,menu_id(s,i));break;
-  case T_PLOPTIONS:{static const char *const o[]={"Play","Rename","Delete Playlist","Shuffle Play","Play Next","Add to Playlist","Info"};unsigned id=menu_id(s,i);t=id==PLOPT_CONVERT?conv_label():o[id];break;}
-  case T_COPTIONS:{static const char *const o[]={"Play","Shuffle Play","Play Next","Add to Playlist","Info","Rename","Delete"};unsigned id=coll_id(i);t=id==CO_CONVERT?conv_label():o[id];break;}
+  case T_PLOPTIONS:{static const char *const o[]={"Play","Rename","Delete Playlist","Shuffle Play","Play Next","Add to Playlist","Info"};unsigned id=menu_id(s,i);t=id==PLOPT_CONVERT?conv_label():id==PLOPT_QUEUE?"Add to Queue":o[id];break;}
+  case T_COPTIONS:{static const char *const o[]={"Play","Shuffle Play","Play Next","Add to Playlist","Info","Rename","Delete"};unsigned id=coll_id(i);t=id==CO_CONVERT?conv_label():id==CO_QUEUE?"Add to Queue":o[id];break;}
   case T_SECRET:{static const char *const types[]={"Show Songs: MP3 + GAC","Show Songs: only MP3","Show Songs: only GAC"};
    t=s->p0==i?"Sure?":i==0?(player_menus()->enabled&MENU_ORDER_ON?"Reorder menus (A+DPAD): On":"Reorder menus (A+DPAD): Off"):
    i==1?(player_auto_update()?"Auto-update library: On":"Auto-update library: Off"):
    i==2?types[player_song_types()]:
-   i==3?(player_folder_tracks()?"Folder order: Track number":"Folder order: Name"):
+   i==3?(player_folder_order()==0?"Folder order: Track number":player_folder_order()==1?"Folder order: Track (Library)":"Folder order: Name"):
    i==4?(player_folder_ext()?"Folder file extension: On":"Folder file extension: Off"):
    i==5?(player_file_ops()&1?"Rename files: On":"Rename files: Off"):i==6?(player_file_ops()&2?"Delete files: On":"Delete files: Off"):
    i==7?(player_conversion()==1?"Conversion: MP3>GAC":player_conversion()==2?"Conversion: GAC>MP3":"Conversion: Off"):
    i==8?(player_hold_unlock()?"Hold START to unlock: On":"Hold START to unlock: Off"):
    i==9?"Delete configuration":"Delete library index";break;}
   case T_CONFIRM:t=i?"Yes":"No";break;
+  case T_QUEUE:{unsigned k=0;int r=queue_screen_row(s,i,&k);
+   if(r<0){t="?";break;}
+   if(r){t=next_from_label();*flag|=F_SEP;break;}
+   t=queue_label(qpath);if(k==QITEM_PLAYED)*flag|=F_GREY;else if(k==QITEM_CURRENT)*key=storage_key(qpath);break;}
   case T_SONGS:case T_SEARCH:{uint32_t id;
    if(list_song_id(s,i,&id)||library_song(id,&song)){t="?";break;}
    t=song_label(&song);*key=storage_key(song.path);break;}
@@ -538,7 +582,7 @@ static void draw_info(struct Screen *s){
 #define ABOUT_PAGES 8
 static const char *const about_titles[ABOUT_PAGES]={"About","Controls","License","MP3 decoder","SD card and files","Text and fonts","More credits","Secret Settings"};
 static const char *const about_pages[ABOUT_PAGES][8]={
- {"gbamp3 16.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
+ {"gbamp3 17.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
  {"Start: Options   Select: Settings","A: Open / Play   B: Back","L+R: Lock   Start: Unlock","Now Playing: Left / Right","tap: prev / next, hold: seek","Up / Down: Volume Boost level","Playlist: hold A + Up / Down","Search: Start + A B L R Up Down"},
  {"gbamp3 is free software under","the GNU GPL version 3 or later,","with an additional permission","for linking with the Helix MP3","decoder (see NOTICES.md).","Contact: halimj.itch.io","halimj.itch.io","Credits: next pages."},
  {"Helix MP3 decoder","Helix DNA Client technology","included. (c) 1995-2002","RealNetworks, Inc.","All rights reserved.","License: RPSL 1.0","By Jon Recker and Ken Cooke;","Arduino version: Phil Schatzmann"},
@@ -659,10 +703,11 @@ static void jump_sel(struct Screen *s,uint32_t to){
  * and Left/Right pages; alphabetical ones also get L + Up/Down letter steps
  * and the letter box. Short menus keep the v1.3 behaviour. */
 static int long_list(const struct Screen *s){
- return s->type==T_SONGS||s->type==T_GROUPS||s->type==T_FOLDER||s->type==T_PLAYLISTS||s->type==T_PLAYLIST||s->type==T_ADDTO;
+ return s->type==T_SONGS||s->type==T_GROUPS||s->type==T_FOLDER||s->type==T_PLAYLISTS||s->type==T_PLAYLIST||s->type==T_ADDTO||s->type==T_QUEUE;
 }
 static int alpha_list(struct Screen *s){
  /* By title (a genre's songs too); v1.6 with File Names: the Songs list in file-name order. */
+ if(s->type==T_SONGS&&s->p2)return 0;   /* 17.0: search results */
  if(s->type==T_SONGS)return player_song_files()?s->p0==PERM_FILE:s->p0==PERM_TITLE||s->p0==PERM_GENRE;
  if(s->type==T_GROUPS)return 1;
  if(s->type==T_FOLDER)return folder_sorted(&dirs)&&folder_sorted(&songs)&&!folder_by_track(&songs);   /* 16.0: songs by track: no letters */
@@ -870,6 +915,8 @@ static void search_update(struct Screen *s){
 static void enter(struct Screen *s){
  switch(s->type){
   case T_HOME:s->count=8;break;
+  case T_QUEUE:{s->p0=queue_items(0);s->p1=queue_list_next();uint32_t n=queue_count();const struct QueueSource *q=queue_source();
+   s->p2=q->kind!=QUEUE_NONE&&q->kind!=QUEUE_SINGLE;s->count=s->p0+s->p2+(s->p1<n?n-s->p1:0);s->p3=queue_sig();break;}
   case T_SETTINGS:s->count=7+conv_all_shown();break;   /* v2.0: Convert all */
   case T_SONGS:
    /* v1.6: the Songs list (aux 1) follows Show songs as: file-name order
@@ -878,7 +925,7 @@ static void enter(struct Screen *s){
    break;
   case T_ARTIST:s->count=2;break;
   case T_OPTIONS:s->p2=options_current(s);s->count=option_count(s);break;
-  case T_PLOPTIONS:s->p2=coll_convertible();s->count=6+s->p2;break;   /* v1.9; v2.0 p2: Convert shown; 11.0: no Add to Playlist */
+  case T_PLOPTIONS:s->p2=coll_convertible();s->count=7+s->p2;break;   /* v1.9; v2.0 p2: Convert shown; 11.0: no Add to Playlist */
   case T_SECRET:s->count=11;break;
   case T_COPTIONS:coll_conv=coll_convertible();s->count=coll_count();break;
   case T_CONFIRM:s->count=2;break;
@@ -935,6 +982,7 @@ static int row_song(struct Screen *s,uint32_t i,char *path){
  if(s->type==T_SONGS||s->type==T_SEARCH){uint32_t id;if(list_song_id(s,i,&id)||library_song(id,&song))return -1;memcpy(path,song.path,STORAGE_PATH);return 0;}
  if(s->type==T_FOLDER){unsigned d=dir_count();if(i<d||folder_name(&songs,i-d,name_buf,sizeof(name_buf)))return -1;return folder_join(path,s->path,name_buf)?0:-1;}
  if(s->type==T_PLAYLIST){if(i==add_row(s)||playlist_entry(s->p0,pl_entry(s,i),&entry)||!entry.path[0])return -1;memcpy(path,entry.path,STORAGE_PATH);return 0;}
+ if(s->type==T_QUEUE){unsigned k;if(queue_screen_row(s,i,&k))return -1;memcpy(path,qpath,STORAGE_PATH);return 0;}
  return -1;
 }
 static void open_options(struct Screen *from,uint32_t i){
@@ -947,6 +995,7 @@ static void open_options(struct Screen *from,uint32_t i){
  uint32_t qi=from->type==T_FOLDER?i-dir_count():from->type==T_PLAYLIST?pl_entry(from,i):i;
  struct Screen *s=push(T_OPTIONS,"Song Options");memcpy(s->path,p,STORAGE_PATH);
  s->aux=(uint8_t)in_playlist;s->p0=pl;s->p1=in_playlist?qi:i;if(queue_ok){opt_src=*q;opt_src_index=qi;s->has_src=1;}
+ if(from->type==T_QUEUE)s->has_src=2;   /* 17.0: Add List to Playlist adds the Queue screen's songs */
  open_screen(s);
 }
 static void open_now_options(void){
@@ -1052,6 +1101,13 @@ static void coll_play(int shuffle){
  if(shuffle){player_set_mode(MODE_SHUFFLE);at=(*(volatile uint16_t*)0x4000108)%coll_src.count;}   /* Playback Mode: Shuffle */
  player_play(&coll_src,at);depth=depth>1?depth-1:1;open_now();
 }
+/* 17.0 Add to Queue: the songs after every song to come, in their order; at
+ * most the free places. With nothing playing they play (as Play Next). */
+static void coll_add_queue(void){
+ unsigned free=player_play_next_free(),k=coll_src.count<free?coll_src.count:free;char *p=cpath;
+ for(unsigned j=0;j<k;j++){if(!player_resolve(&coll_src,j,p))player_add_queue(p);player_service();}
+ pop();flash(k<coll_src.count?"Queue full":"Added to Queue");
+}
 /* The songs after the current one, in their order (Play Next puts the newest
  * first, so they are added from the last); at most the free Play Next places. */
 static void coll_play_next(void){
@@ -1067,7 +1123,8 @@ static void coll_add_to(uint32_t id){
  for(unsigned i=0;i<n;i++){
   if(!(*(volatile uint16_t*)0x4000130&2))break;   /* B held */
   if(!(i&3)){memcpy(t,"Adding ",7);num_text(t+7,i+1);unsigned k=strlen(t);memcpy(t+k," / ",3);num_text(t+k+3,n);progress_line(t);}
-  if(player_resolve(&coll_src,i,p))continue;
+  if(coll_src.kind==COLL_QUEUE){unsigned k;if(queue_item(i,p,&k))continue;}
+  else if(player_resolve(&coll_src,i,p))continue;
   static char ti[META_TITLE],ar[META_NAME];uint32_t ms;song_meta_for(p,ti,ar,&ms);
   player_fill();if(playlist_add(id,p,ti,ar,ms)){flash("Save failed");return;}
   added++;
@@ -1166,6 +1223,7 @@ static void coll_activate(struct Screen *s,unsigned id){
   case CO_PLAY:coll_play(0);break;
   case CO_SHUFFLE:coll_play(1);break;
   case CO_NEXT:coll_play_next();break;
+  case CO_QUEUE:coll_add_queue();break;   /* 17.0 */
   case CO_ADD:{struct Screen *n=push(T_ADDTO,"Add to Playlist");n->aux=1;open_screen(n);break;}   /* aux 1: the collection */
   case CO_INFO:{struct Screen *n=push(T_INFO,"Info");n->aux=1;memcpy(n->title,s->title,PLAYLIST_NAME);break;}
   case CO_RENAME:if(coll_kind==CK_FOLDER)open_rename(coll_path,1);else open_tag_rename();break;
@@ -1314,7 +1372,7 @@ static void open_settings(void){
  * Show Songs when the screen opened (a change runs Update Library on B). */
 #define SECRET_NONE 15
 static void secret_activate(struct Screen *s,uint32_t i){
- if(i<9){if(i==0)player_menu_toggle();else if(i==1)player_auto_update_toggle();else if(i==2)player_song_types_next();else if(i==3)player_folder_tracks_toggle();else if(i==4)player_folder_ext_toggle();else if(i==7)player_conversion_toggle();else if(i==8)player_hold_unlock_toggle();else player_file_ops_toggle(i==5?1u:2u);
+ if(i<9){if(i==0)player_menu_toggle();else if(i==1)player_auto_update_toggle();else if(i==2)player_song_types_next();else if(i==3)player_folder_order_next();else if(i==4)player_folder_ext_toggle();else if(i==7)player_conversion_toggle();else if(i==8)player_hold_unlock_toggle();else player_file_ops_toggle(i==5?1u:2u);
   invalidate_rows();cache_page(s);row_dirty|=1u<<(s->sel-s->top);}
  else if(s->p0!=i){s->p0=i;invalidate_rows();cache_page(s);row_dirty|=1u<<(s->sel-s->top);}
  else{
@@ -1333,13 +1391,14 @@ static void on_start(struct Screen *s){
  switch(s->type){
   case T_NOW:open_now_options();break;
   case T_FOLDER:if(s->count){if(s->sel<dir_count())open_folder_options(s,s->sel);else open_options(s,s->sel);}break;   /* v1.9: folder rows */
-  case T_SONGS:case T_PLAYLIST:if(s->count)open_options(s,s->sel);break;
+  case T_SONGS:case T_PLAYLIST:case T_QUEUE:if(s->count)open_options(s,s->sel);break;   /* 17.0: the Queue screen (not its "Next from" row) */
   case T_GROUPS:open_group_options(s,s->sel);break;   /* v1.9: albums, artists, genres */
   case T_PLAYLISTS:if(s->count&&s->sel!=new_row(s)){uint32_t id,idx=pl_index(s->sel);if(playlist_info(idx,&id,name_buf))break;struct Screen *n=push(T_PLOPTIONS,"Playlist Options");n->p0=id;n->p1=idx;
    memset(&coll_src,0,sizeof(coll_src));coll_src.kind=QUEUE_PLAYLIST;coll_src.playlist=id;coll_src.count=playlist_length(id);coll_kind=CK_PLAYLIST;coll_albums=0;open_screen(n);}break;
   default:break;
  }
 }
+static void open_queue_list(void);
 static void activate(struct Screen *s){
  uint32_t i=s->sel;
  if(menu_kind(s)>=0)i=menu_id(s,i); /* stable action, never displayed position */
@@ -1368,6 +1427,11 @@ static void activate(struct Screen *s){
   case T_PLAYLIST:if(i==add_row(s)){open_add_songs(s);break;}   /* 11.0 */
    play_from(s,i);break;
   case T_SONGS:case T_SEARCH:if(s->count)play_from(s,i);break;
+  case T_QUEUE:if(!s->count)break;   /* 17.0 */
+   if(i<s->p0){unsigned cur=0;queue_items(&cur);if(i!=cur)player_jump(0,i);open_now();}
+   else if(s->p2&&i==s->p0)open_queue_list();
+   else{player_jump(1,s->p1+(i-s->p0-s->p2));open_now();}
+   break;
   case T_GROUPS:
    if(!s->count||library_group(s->p0,s->p1+i,&group)||library_song(group.rep,&song))break;
    {const char *nm=group_name(s->p0,&song);
@@ -1394,8 +1458,15 @@ static void activate(struct Screen *s){
    break;
   case T_OPTIONS:{switch(i){
    case OPTION_PLAY:if(options_current(s)){player_toggle();pop();}
-    else{if(s->has_src)player_play(&opt_src,opt_src_index);else{struct QueueSource *q=new_source();q->kind=QUEUE_SINGLE;memcpy(q->text,s->path,STORAGE_PATH);player_play(q,0);}depth--;open_now();}break;
+    else{if(s->has_src==1)player_play(&opt_src,opt_src_index);else{struct QueueSource *q=new_source();q->kind=QUEUE_SINGLE;memcpy(q->text,s->path,STORAGE_PATH);player_play(q,0);}depth--;open_now();}break;
    case OPTION_NEXT:if(player_play_next(s->path))flash("Queue full");pop();break;
+   case OPTION_QUEUE:if(player_add_queue(s->path))flash("Queue full");pop();break;   /* 17.0 */
+   case OPTION_LIST:{   /* 17.0: all the songs of the list Song Options was opened from */
+    memset(&coll_src,0,sizeof(coll_src));
+    if(s->has_src==1)coll_src=opt_src;else{coll_src.kind=COLL_QUEUE;coll_src.count=queue_items(0);}
+    struct Screen *n=push(T_ADDTO,"Add to Playlist");n->aux=1;
+    if(coll_src.kind==QUEUE_PLAYLIST){n->p2=1;n->p1=coll_src.playlist;}   /* not the playlist itself */
+    open_screen(n);break;}
    case OPTION_ADD:{static char p[STORAGE_PATH];memcpy(p,s->path,STORAGE_PATH);unsigned inpl=s->aux;uint32_t pl=s->p0;struct Screen *n=push(T_ADDTO,"Add to Playlist");memcpy(n->path,p,STORAGE_PATH);
     if(inpl){n->p2=1;n->p1=pl;}   /* 11.0: not the playlist the song is in */
     open_screen(n);break;}
@@ -1410,7 +1481,7 @@ static void activate(struct Screen *s){
    if(i==PLOPT_PLAY){if(playlist_length(s->p0)){struct QueueSource *q=new_source();q->kind=QUEUE_PLAYLIST;q->playlist=s->p0;q->count=playlist_length(s->p0);player_play(q,0);depth--;open_now();}}
    else if(i==1){uint32_t id=s->p0;unsigned idx=s->p1;playlist_info(idx,0,name_buf);struct Screen *n=push(T_NAME,"Rename");n->aux=NAME_RENAME;n->p0=id;n->p1=idx;writer_begin(name_buf);message_frames=0;}
    else if(i==2){uint32_t idx=s->p1;struct Screen *n=push(T_CONFIRM,"Delete Playlist?");n->p1=idx;open_screen(n);}
-   else coll_activate(s,i==PLOPT_SHUFFLE?CO_SHUFFLE:i==PLOPT_NEXT?CO_NEXT:i==PLOPT_ADD?CO_ADD:i==PLOPT_CONVERT?CO_CONVERT:CO_INFO);   /* v1.9; v2.0 Convert */
+   else coll_activate(s,i==PLOPT_SHUFFLE?CO_SHUFFLE:i==PLOPT_NEXT?CO_NEXT:i==PLOPT_QUEUE?CO_QUEUE:i==PLOPT_ADD?CO_ADD:i==PLOPT_CONVERT?CO_CONVERT:CO_INFO);   /* v1.9; v2.0 Convert */
    break;
   case T_CONFIRM:
    if(i==1&&s->aux==2)conv_run(s->p2);     /* v2.0: conversion */
@@ -1442,7 +1513,16 @@ static void reorder(struct Screen *s,int d){
    else if(d>0&&player_new_playlist_top()){player_set_new_playlist_top(0);b=s->count-1;}
    else return;}
   else{if(b==nr)return;player_fill();if(playlist_move(pl_index(a),pl_index(b))){flash("Save failed");return;}}}
- else if(menu_kind(s)>=0){if(player_menu_exchange((unsigned)menu_kind(s),menu_id(s,a),menu_id(s,b)))return;}
+ else if(menu_kind(s)>=0){
+  /* 17.0: Add to Queue is no saved entry: it stays right after Play Next (moving
+   * it alone does nothing; a row moved onto it goes past it, with Play Next) */
+  unsigned ia=menu_id(s,a),ib=menu_id(s,b);
+  if(ia==OPTION_QUEUE||ia==OPTION_LIST)return;
+  if(ib==OPTION_QUEUE||ib==OPTION_LIST){   /* (only Play Next / Add to Playlist is right above it) */
+   if(d>0){if(b+1>=s->count)return;b++;}else{if(!b)return;b--;}
+   ib=menu_id(s,b);}
+  if(player_menu_exchange((unsigned)menu_kind(s),ia,ib))return;
+  b=menu_position(s,ia);}
  else return;
  s->sel=b;ensure_visible(s);invalidate_rows();cache_page(s);full_dirty=1;
 }
@@ -1533,7 +1613,7 @@ static int song_list(const struct Screen *s){return s->type==T_SONGS||s->type==T
 static int is_queue_list(const struct Screen *s){
  const struct QueueSource *q=queue_source();
  if(s->type==T_SONGS||s->type==T_SEARCH){
-  if(s->type==T_SEARCH&&s->p2)return q->kind==QUEUE_WORDS&&q->perm==(uint8_t)s->p0&&q->start==s->p1&&q->playlist==s->p3&&q->count==s->count&&q->generation==library_generation();
+  if(words_list(s))return q->kind==QUEUE_WORDS&&q->perm==(uint8_t)s->p0&&q->start==s->p1&&q->playlist==s->p3&&q->count==s->count&&q->generation==library_generation();
   return q->kind==QUEUE_LIBRARY&&q->perm==(uint8_t)s->p0&&q->start==s->p1&&q->count==s->count&&q->generation==library_generation();}
  if(s->type==T_FOLDER)return q->kind==QUEUE_FOLDER&&!strcmp(q->text,s->path);
  if(s->type==T_PLAYLIST)return q->kind==QUEUE_PLAYLIST&&q->playlist==s->p0;
@@ -1549,14 +1629,16 @@ static int64_t pl_row_of(const struct Screen *s,uint32_t e){
  if(s->p0==pl_hide_id)for(unsigned k=0;k<pl_hide_n;k++){if(pl_hide[k]==e)return -1;if(pl_hide[k]<e)before++;}
  return (int64_t)e-before+(add_top()?1:0);
 }
-/* The queue's current song as a row of s (s is the queue's list), or -1. */
+/* The queue's current song as a row of s (s is the queue's list), or -1.
+ * 17.0: while a Play Next or queued song plays, the list's song the music
+ * goes on from (the one that played before it). */
 static int64_t queue_row(const struct Screen *s){
- if(queue_on_overlay())return -1;
+ const int overlay=queue_on_overlay();
  uint32_t x=queue_index();int64_t r=-1;
  if(s->type==T_SONGS||s->type==T_SEARCH)r=x;
  else if(s->type==T_FOLDER)r=(int64_t)dir_count()+x;
  else if(s->type==T_PLAYLIST)r=pl_row_of(s,x);
- return r>=0&&(uint64_t)r<s->count&&row_playing(s,(uint32_t)r)?r:-1;
+ return r>=0&&(uint64_t)r<s->count&&(overlay||row_playing(s,(uint32_t)r))?r:-1;
 }
 /* Searches s for the playing song (lists that are not the queue's). */
 static int64_t find_row(const struct Screen *s){
@@ -1597,14 +1679,6 @@ static void back_from_now_playing(void){
  if(!song_list(s)||!something_playing()||!is_queue_list(s))return;
  int64_t r=queue_row(s);if(r>=0)select_middle(s,(uint32_t)r);
 }
-/* R in a song list: the playing song in this list. */
-static void jump_in_list(struct Screen *s){
- if(!something_playing()){flash("Nothing playing");return;}
- int64_t r=is_queue_list(s)?queue_row(s):-1;
- if(r<0)r=find_row(s);
- if(r<0){flash("Not in this list");return;}
- select_middle(s,(uint32_t)r);
-}
 /* Title of a library range as a list: the album, artist or genre its first
  * and last songs share, else "Songs". */
 static const char *range_title(const struct QueueSource *q){
@@ -1614,14 +1688,34 @@ static const char *range_title(const struct QueueSource *q){
  const char *x=group_name(kind,&song);unsigned n=strlen(x);if(n>=sizeof(t))n=sizeof(t)-1;memcpy(t,x,n);t[n]=0;
  return strcmp(t,group_name(kind,&last))?"Songs":t;
 }
-/* R on Home and the other lists that are not song lists: the list the music
- * plays from, with the song selected. B goes back to where R was pressed. */
+/* 17.0 R (everywhere but Search and the dialogs, Now Playing too): where the
+ * music goes on. While Play Next or queued songs wait or one plays: the Queue
+ * screen, on the playing song. Otherwise the list the music plays from, on
+ * the playing song; already in that list: only the selection moves. B goes
+ * back to where R was pressed. */
 static void open_playing_list(void){
  if(!something_playing()){flash("Nothing playing");return;}
- if(queue_on_overlay()){flash("Play Next song");return;}
+ struct Screen *s=top();
+ if(queue_screen_wanted()){
+  unsigned cur=0;queue_items(&cur);
+  if(s->type!=T_QUEUE)s=push(T_QUEUE,"Queue");
+  enter(s);invalidate_rows();select_middle(s,cur);return;
+ }
+ open_queue_list();
+}
+/* The list the music goes on with, on its song (also the Queue screen's "Next from" row). */
+static void open_queue_list(void){
+ struct Screen *s=top();
+ if(song_list(s)&&is_queue_list(s)){
+  int64_t r=queue_row(s);if(r<0)r=find_row(s);
+  if(r>=0)select_middle(s,(uint32_t)r);
+  return;
+ }
  const struct QueueSource *q=queue_source();struct Screen *n=0;
- if(q->kind==QUEUE_WORDS){flash("Started from Search");return;}
- if(q->kind==QUEUE_LIBRARY&&q->generation==library_generation()){
+ if(q->kind==QUEUE_WORDS&&q->generation==library_generation()){
+  /* Search results (word mode): the same songs as a Songs list (the typed words are not kept) */
+  n=push(T_SONGS,"Search results");n->p0=q->perm;n->p1=q->start;n->p2=1;n->p3=q->playlist;n->count=q->count;}
+ else if(q->kind==QUEUE_LIBRARY&&q->generation==library_generation()){
   unsigned all=(q->perm==PERM_TITLE||q->perm==PERM_FILE)&&q->start==0&&q->count==library_count();
   const char *t=all?"Songs":range_title(q);
   n=push(T_SONGS,t);n->p0=q->perm;n->p1=q->start;n->count=q->count;if(all)n->aux=1;}
@@ -1638,8 +1732,8 @@ static void open_playing_list(void){
  if(r>=0)select_middle(n,(uint32_t)r);else{ensure_visible(n);redraw();}
 }
 static void r_pressed(struct Screen *s){
- if(song_list(s)&&s->type!=T_SEARCH)jump_in_list(s);   /* Search: R types (its own screen) */
- else if(s->type==T_HOME||s->type==T_GROUPS||s->type==T_ARTIST||s->type==T_PLAYLISTS)open_playing_list();
+ /* 17.0: the list the music plays from, from any list (Search types R; not in dialogs) */
+ if(s->type!=T_SEARCH&&s->type!=T_SECRET&&s->type!=T_CONFIRM&&s->type!=T_RESTART&&s->type!=T_NAME)open_playing_list();
 }
 static void ui_frame_body(const struct InputFrame *in);
 /* v1.5 test telemetry (fields unused before): screen type | letter box << 8,
@@ -1690,6 +1784,7 @@ static void ui_frame_body(const struct InputFrame *in){
   if(in->repeat&KEY_LEFT)player_seek(-10);   /* v2.1.1: 10 s steps (5 s before) */
   if(in->repeat&KEY_RIGHT)player_seek(10);
   if(in->tap&KEY_START)on_start(s);
+  if(in->tap&KEY_R)open_playing_list();   /* 17.0 */
   /* Volume Boost: one step per press (no auto-repeat), only while on. */
   if(in->pressed&KEY_UP)player_boost_step(1);
   if(in->pressed&KEY_DOWN)player_boost_step(-1);
@@ -1702,6 +1797,7 @@ static void ui_frame_body(const struct InputFrame *in){
  }else if(s->type==T_INFO){
   if(in->tap&KEY_B)pop();
  }else{
+  if(s->type==T_QUEUE&&s->p3!=queue_sig()){enter(s);invalidate_rows();full_dirty=1;}   /* 17.0: a song changed */
   uint32_t previous_sel=s->sel;
   if(in->a_chord&&(in->repeat&KEY_UP))reorder(s,-1);
   else if(in->a_chord&&(in->repeat&KEY_DOWN))reorder(s,1);

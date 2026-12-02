@@ -31,7 +31,9 @@ struct DirCursor {
 /* 16.0 Folder order: 1 Track number: songs by disc and track from their
  * tags (read when the folder is read), songs without a track number after
  * them by name; 0 Name. Folders are always by name. */
-extern unsigned folder_tracks;
+extern unsigned folder_tracks;   /* 17.0: 2 Track (Library): the numbers from Update Library when it holds the song */
+extern int (*folder_library_track)(const char *dir, const char *name, uint32_t size, uint16_t *track, uint16_t *disc);   /* set by main.c */
+extern unsigned folder_library_hits;   /* tests */
 extern unsigned folder_track_reads;   /* songs whose tags gave a track number (tests) */
 /* 16.0: the row of song `name` (full path `path`) in the cursor's listing:
  * -1 not there, -2 the listing is not sorted (read every name). */
@@ -47,6 +49,7 @@ void folder_sort_area(struct DirCursor *c, uint8_t *buf, unsigned cap);
 /* Service hook called during long directory loops (keeps audio fed): before
  * every entry read and every few steps of the sort. */
 extern void (*folder_yield)(void);
+extern void (*folder_yield_floor)(void);   /* 17.0: within a song's tags: only below the music's floor */
 /* Bind a cursor to a folder path ("0:/gbamp3" or below) and entry kind. */
 void folder_bind(struct DirCursor *c, const char *path, unsigned kind);
 /* Number of entries of the cursor's kind (reads the folder on first use). -1 on error. */
