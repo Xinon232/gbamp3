@@ -2,7 +2,7 @@
 
 Made by halimj, (C) 2026. halimj.itch.io.
 
-gbamp3 17.0: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
+gbamp3 21.0: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
 
 Put MP3 files, .gac caches and folders beneath /gbamp3 on the SD card. MP3 needs no conversion. GAC caches are prepared on a PC with the supplied converter (see CACHE.md). The GBA changes song files only when you ask it to (Rename, Delete or Convert, all Off unless switched on in Secret Settings); otherwise it writes only its own library, playlist and settings files in its folder /gbamp3/GBAMP3.SYS (visible on a PC; Folders and Update Library leave it out). No demo music is embedded.
 
@@ -66,7 +66,7 @@ Songs, Artists, Albums, Genres, an artist's or album's list, Folders, playlists 
 
 ## Now Playing
 
-- Shows a 64x64 cover (the album cover from the library; a grey note otherwise), title, artist, album, a progress bar when the length is known, elapsed and total time, the play/pause state, the playback mode and a technical row: format, the real output rate, Stereo/Mono and, above 0 dB, the Volume Boost level (+3dB, +6dB or +9dB).
+- Shows a 64x64 cover (the album cover from the library; a grey note otherwise), title, artist, album, a progress bar when the length is known, elapsed and total time, the play/pause state, the playback mode and a technical row: format, the output rate (32.8 kHz, or 44.1 kHz for a 44 kHz GAC file: see Audio), Stereo/Mono and, above 0 dB, the Volume Boost level (+3dB, +6dB or +9dB).
 - A: play / pause. The icon shows what A does: pause bars while music plays, a play triangle while paused or stopped.
 - Left / Right tap: previous / next song (18.0: the title changes at once with every press; only the song you stop on is opened and starts, 0.2 s after the last press, so quick skipping no longer waits for every song in between). Previous restarts the song when more than 3 seconds have played. Otherwise (17.0) it goes back to the song that played before this one: also a Play Next or queued song, and in SHUFFLE the song that really played before; up to 16 songs back since the list was started. Right then goes forward through the same songs again, and after them the music goes on as before. With no song played before in this list, Previous goes to the list's previous song as before 17.0 (on the first song: the last one in NORMAL and REPEAT ALL; it restarts the first song of a list in REPEAT ONE and at the start of a SHUFFLE pass). Right on the last song wraps to the first.
 - Left / Right hold: seek 10 seconds back / forward after half a second, then every 0.3 seconds while held.
@@ -196,6 +196,7 @@ Songs, Artists, Albums, Genres, an artist's or album's list, Folders, playlists 
 ## Audio
 
 - MP3 plays at 32768 Hz in Stereo and Mono, signed 8-bit: one sample per cycle of the GBA's 32.768 kHz output, like 32768 Hz GAC. At the lower rates of v0.9.9-v1.0 MP3 could turn screechy after a seek, pause or song start on real hardware. Stereo keeps 4 of the 32 frequency bands (up to about 2.8 kHz at 44.1 kHz; 8 of 32 at 16-24 kHz, the same range). In Mono, MP3s at 32-48 kHz keep 8 of the 32 frequency bands instead of 6 (7 at 48 kHz): up to about 5.5 kHz at 44.1 kHz (before: 4.1 kHz), 5.2 kHz at 48 kHz, 4 kHz at 32 kHz. Constant-bitrate files above 256 kbps keep 6 bands so the heaviest files stay within the CPU. GAC plays at its cache rate (32768 or 44150.6 Hz) with noise-shaped 8-bit output; Mono plays the stored mid channel.
+- 44.1 kHz on the screen (21.0): the GBA makes its sound rates by dividing its 16.78 MHz clock by a whole number, and 44100 Hz (CD quality) is not one of them. A 44 kHz GAC file is made at the nearest one, 44150.6 Hz (0.1 % away; pitch and speed are right), and Now Playing and Song Info show it as 44.1 kHz (before: 44.2 kHz).
 - An unreadable or invalid song shows an error on Now Playing; other songs remain playable.
 - About 0.3 s (GAC 44 kHz) to 0.8 s (MP3) of audio is buffered and topped up before playlist writes. If a slow card empties it, output pauses briefly and resumes.
 
@@ -205,7 +206,7 @@ Host tests run the production library, folder, queue, playlist, settings and tex
 
 ## About / licence
 
-gbamp3 17.0. Copyright (C) 2026 halimj. halimj.itch.io.
+gbamp3 21.0. Copyright (C) 2026 halimj. halimj.itch.io.
 
 gbamp3 is free software, licensed under the GNU General Public License version 3 or later (GPL-3.0-or-later), with an additional permission for linking with the Helix MP3 decoder (the text is in NOTICES.md). The Helix MP3 decoder is licensed under the RealNetworks Public Source License 1.0. No warranty: gbamp3 is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY.
 

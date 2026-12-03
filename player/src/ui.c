@@ -1,6 +1,7 @@
 /* halimj, 2026. GPL-3.0-or-later with the additional permission described in NOTICES.md (linking with the Helix MP3 decoder). gbamp3 v0.8.2 user interface (v2.1: mode 4 bitmap, every screen).
  * White background, black text, light-blue selected row, centered 5x7 headers,
  * SuperFW 16 px primary text. Screens form a stack; lists share one widget. */
+#include "rate_label.h"
 #include <string.h>
 #include "player_api.h"
 #include "tags.h"
@@ -476,7 +477,7 @@ static void draw_list(struct Screen *s,int full){
 #define NP_DY 14
 static unsigned np_key,np_sec,np_playing,np_mode,np_stereo,np_boost,np_error;
 static void mmss(char *o,unsigned s){unsigned m=s/60;char t[12];unsigned n=0;do{t[n++]=(char)('0'+m%10);m/=10;}while(m);unsigned k=0;while(n)o[k++]=t[--n];o[k++]=':';o[k++]=(char)('0'+(s%60)/10);o[k++]=(char)('0'+s%10);o[k]=0;}
-static void rate_text(char *o,unsigned hz){unsigned t=(hz+50)/100;unsigned w=t/10,k=0;char d[8];unsigned n=0;do{d[n++]=(char)('0'+w%10);w/=10;}while(w);while(n)o[k++]=d[--n];o[k++]='.';o[k++]=(char)('0'+t%10);memcpy(o+k," kHz",5);}
+static void rate_text(char *o,unsigned hz){hz=rate_label_hz(hz);unsigned t=(hz+50)/100;unsigned w=t/10,k=0;char d[8];unsigned n=0;do{d[n++]=(char)('0'+w%10);w/=10;}while(w);while(n)o[k++]=d[--n];o[k++]='.';o[k++]=(char)('0'+t%10);memcpy(o+k," kHz",5);}
 static void np_art(const struct NowPlaying *n){
  const volatile unsigned short *art=storage_cover(n->key);
  /* v2.1: 64x64 colour numbers and their palette (gfx_cover). */
@@ -590,7 +591,7 @@ static void draw_info(struct Screen *s){
 #define ABOUT_PAGES 8
 static const char *const about_titles[ABOUT_PAGES]={"About","Controls","License","MP3 decoder","SD card and files","Text and fonts","More credits","Secret Settings"};
 static const char *const about_pages[ABOUT_PAGES][8]={
- {"gbamp3 20.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
+ {"gbamp3 21.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
  {"Start: Options   Select: Settings","A: Open / Play   B: Back","L+R: Lock   Start: Unlock","Now Playing: Left / Right","tap: prev / next, hold: seek","Up / Down: Volume Boost level","Playlist: hold A + Up / Down","Search: Start + A B L R Up Down"},
  {"gbamp3 is free software under","the GNU GPL version 3 or later,","with an additional permission","for linking with the Helix MP3","decoder (see NOTICES.md).","Contact: halimj.itch.io","halimj.itch.io","Credits: next pages."},
  {"Helix MP3 decoder","Helix DNA Client technology","included. (c) 1995-2002","RealNetworks, Inc.","All rights reserved.","License: RPSL 1.0","By Jon Recker and Ken Cooke;","Arduino version: Phil Schatzmann"},
