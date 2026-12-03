@@ -10,6 +10,8 @@ enum {PLOPT_PLAY,PLOPT_RENAME,PLOPT_DELETE,PLOPT_SHUFFLE,PLOPT_NEXT,PLOPT_ADD,PL
 #define MENU_IDS 9   /* visible rows at most */
 /* v2.0 Settings: Convert all (stable ID 7, after Update Library). */
 #define SETTING_CONVERT_ALL 7
+/* 20.0 Settings: Folder order, no saved entry (shown right above About). */
+#define SETTING_FOLDER_ORDER 8
 /* v1.9: Song Options shows Rename (bit 0) / Delete (bit 1) only when the
  * Secret Settings switches allow them (set by the user interface). */
 extern unsigned menu_order_files;

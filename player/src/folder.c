@@ -343,8 +343,10 @@ static int want_track(struct DirCursor **cs,unsigned n){
  return 0;
 }
 /* After a song's tags were read: feed the audio. 0 go on, 1 a cursor was taken over, 3 the pass's buffers were used. */
+int (*folder_cancel)(void);   /* 18.0: B held while a folder screen is read: stop (a read error to the caller) */
 static int after_track(struct DirCursor **cs,unsigned n,const unsigned *g,unsigned mine){
  folder_yield();
+ if(folder_cancel&&folder_cancel())return -1;
  for(unsigned i=0;i<n;i++)if(cs[i]->gen!=g[i])return 1;
  return passes!=mine?3:0;
 }

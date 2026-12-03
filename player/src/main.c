@@ -54,6 +54,7 @@ static unsigned char *input;
 static int bytes_left;
 static HMP3Decoder decoder;
 static unsigned step,scale,phase,has_prev;
+static unsigned defer_left,ui_long;   /* 18.0: frames until a chosen song starts (0 none); the last UI frame took 0.5 s or more */
 static int prevL,prevR;
 static volatile unsigned key_previous,key_latched;
 static unsigned have_audio,saved_t0,saved_t1;
@@ -330,6 +331,7 @@ static void pump_step(void){
 }
 static unsigned exact_frame=~0u;   /* GAC: restart at this frame instead of a second */
 static void change_track(const char *path,unsigned target_seconds){
+ defer_left=0;   /* (18.0: a song started now replaces one still to start) */
  unsigned paused=stats.paused;audio_stop();have_audio=0;wr=rd=play=0;stats.produced=stats.consumed=0;
  transition_end=transition_done=pending_end=0;
  begin_track(path);started=1;ended=0;
@@ -376,10 +378,16 @@ const char *player_error_text(void){
 }
 static void clear_error(void){if(stats.fatal&&stats.fatal!=200){stats.fatal=0;have_audio=0;}}
 static void idle_from(const char *path){load_meta(path,&idle_now);}
+/* 18.0: the song is started a little later (the queue holds it): Now Playing
+ * shows it at once; skipping on (Right / Left again meanwhile) opens only the
+ * song stopped on. defer_left: video frames to go, 0 none pending. */
+#define SKIP_FRAMES 12   /* 0.2 s after the last Right / Left */
+static void defer_track(unsigned frames){audio_stop();started=0;ended=0;idle_from(path_buf);defer_left=frames;}
+static void start_deferred(void){defer_left=0;if(queue_current(path_buf))return;change_track(path_buf,0);if(!stats.fatal)audio_start();}
 void player_play(const struct QueueSource *src,uint32_t index){
  clear_error();queue_set(src,index);
  if(queue_current(path_buf)){return;}
- audio_stop();change_track(path_buf,0);if(!stats.fatal)audio_start();
+ defer_track(2);   /* 18.0: Now Playing first, the music a frame later */
 }
 /* 17.0 Queue screen: play an item (list: 0) or list song (list: 1) now. */
 void player_jump(int list,uint32_t i){
@@ -400,14 +408,15 @@ void player_toggle(void){
 }
 void player_next(void){
  clear_error();if(!queue_count())return;
- if(queue_next(1,path_buf)){if(!started||ended){idle_from(path_buf);started=0;ended=0;return;}change_track(path_buf,0);}
+ if(queue_next(1,path_buf)){if(defer_left){defer_track(SKIP_FRAMES);return;}if(!started||ended){idle_from(path_buf);started=0;ended=0;return;}defer_track(SKIP_FRAMES);}
 }
 void player_prev(void){
  clear_error();if(!queue_count())return;
  if(started&&!ended&&elapsed_now()>3){queue_current(path_buf);change_track(path_buf,0);return;}
  if(!queue_prev(path_buf))queue_current(path_buf);
+ if(defer_left){defer_track(SKIP_FRAMES);return;}
  if(!started||ended){idle_from(path_buf);started=0;ended=0;return;}
- change_track(path_buf,0);
+ defer_track(SKIP_FRAMES);
 }
 void player_seek(int delta){
  if(!started||ended||stats.fatal)return;
@@ -492,6 +501,9 @@ void player_file_ops_toggle(unsigned bit){app.flags^=(uint8_t)(bit<<1);state_dir
 /* v2.2 Secret Settings > Hold START to unlock, On by default: bit 1 of
  * new_playlist_top set = Off (one short START unlocks). */
 unsigned player_hold_unlock(void){return !(app.new_playlist_top&2u);}
+/* 18.0 Secret Settings > Hold B for Home: flags bit 0 set = Off (clear, the default: On). */
+unsigned player_home_hold(void){return !(app.flags&1u);}
+void player_home_hold_toggle(void){app.flags^=1u;state_dirty=1;}
 void player_hold_unlock_toggle(void){app.new_playlist_top^=2u;state_dirty=1;}
 /* 12.0 Album cover long scan: bit 3 the setting, bit 4 how the covers of the
  * index were built; a difference makes the next Update Library rebuild all. */
@@ -834,13 +846,11 @@ static void queue_dir_ready(void){
 }
 /* Called from long UI/library work: latch keys, decode only when the buffer
  * is getting low (4096 samples: 0.5 s of MP3 output, 93 ms at 44151 Hz). */
-static void underrun_recover(void);
 static void service(unsigned low){
  input_poll((uint16_t)keys_now());
  /* 17.0: below the floor (1/8 s) up to 8 decode steps, else 2: long card work between the calls
-  * (a folder's tags read with big covers) no longer drains the music step by step; an underrun is
-  * recovered here too, so the music does not stay silent until that work ends. */
- underrun_recover();
+  * (a folder's tags read with big covers, a long Add to Playlist) no longer drains the music step
+  * by step. */
  for(unsigned k=0,m=wr-rd<SCROLL_MIN_BUFFER?8u:2u;k<m&&!stats.paused&&!stats.fatal&&!transition_end&&wr-rd<low;k++)pump();
 }
 void player_service(void){if(upd_on)upd_tick();service(stats.cache_audio?FILL:8192u);}   /* MP3: 0.25 s at 32768 Hz (v1.1) */
@@ -849,6 +859,10 @@ void player_service(void){if(upd_on)upd_tick();service(stats.cache_audio?FILL:81
 void player_service_floor(void){service(SCROLL_MIN_BUFFER);}
 /* Before SD writes (playlists): top the ring up so the write cannot drain it.
  * GAC blocks are cheap; MP3 is bounded to about 12 decode steps. */
+/* 17.0: an underrun recovered between the steps of a long job (as the main loop does): the
+ * music does not stay silent until the job ends. Only where nothing is half done. */
+static void underrun_recover(void);
+void player_recover(void){underrun_recover();}
 void player_fill(void){
  for(unsigned k=stats.cache_audio?32u:12u;k&&!stats.paused&&!stats.fatal&&!transition_end&&wr-rd<FILL;k--)pump();
 }
@@ -964,7 +978,12 @@ int main(void){R16(0x4000208)=0;R16(0x4000204)=0x40c0;R16(0x400010a)=0;R16(0x400
    unsigned ime=R16(0x4000208);R16(0x4000208)=0;
    unsigned keys=poll_keys()|key_latched;key_latched=0;R16(0x4000208)=ime;
    struct InputFrame in;input_frame((uint16_t)keys,elapsed,&in);
-   unsigned a=ticks();ui_frame(&in);stats.ui_cycles+=ticks()-a;
+   /* 18.0: presses made during a long job (a UI frame of 1 s and more: a big
+    * folder read, many songs added) are dropped, not applied late; B stays. */
+   if(ui_long){ui_long=0;in.pressed&=KEY_B;in.tap&=KEY_B;in.repeat&=KEY_B;in.lr_chord=in.a_chord=0;for(int j=0;j<2;j++)in.rows[j]=in.letters[j]=in.pages[j]=0;input_consume((uint16_t)~KEY_B);}   /* (a key still held: its release is no press either) */
+   unsigned a=ticks();ui_frame(&in);unsigned spent=ticks()-a;stats.ui_cycles+=spent;
+   ui_long=spent>=16777216u;   /* 1 s at 16.78 MHz */
+   if(defer_left){if(elapsed>=defer_left)start_deferred();else defer_left-=elapsed;}
    queue_dir_ready();
    static unsigned frames;if(!(++frames&7))memory_check();
   }

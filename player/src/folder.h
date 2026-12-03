@@ -50,6 +50,7 @@ void folder_sort_area(struct DirCursor *c, uint8_t *buf, unsigned cap);
  * every entry read and every few steps of the sort. */
 extern void (*folder_yield)(void);
 extern void (*folder_yield_floor)(void);   /* 17.0: within a song's tags: only below the music's floor */
+extern int (*folder_cancel)(void);   /* 18.0: nonzero: the listing in progress stops (B held on a folder screen) */
 /* Bind a cursor to a folder path ("0:/gbamp3" or below) and entry kind. */
 void folder_bind(struct DirCursor *c, const char *path, unsigned kind);
 /* Number of entries of the cursor's kind (reads the folder on first use). -1 on error. */

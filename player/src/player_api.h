@@ -18,6 +18,7 @@ unsigned player_active(void);
 void player_pause(void);
 void player_next(void);
 void player_jump(int list,uint32_t i);   /* 17.0 Queue screen */
+void player_recover(void);   /* 17.0: an underrun recovered between a long job's steps */
 void player_prev(void);
 void player_seek(int seconds);
 unsigned player_mode(void);
@@ -67,6 +68,7 @@ void player_conversion_toggle(void);
 /* v2.2 Secret Settings > Hold START to unlock: 1 On (default), 0 Off:
  * START unlocks only when held 1 s (lock screen and sleep). */
 unsigned player_hold_unlock(void);
+unsigned player_home_hold(void);void player_home_hold_toggle(void);   /* 18.0 Hold B for Home */
 void player_hold_unlock_toggle(void);
 unsigned player_cover_scan(void);          /* 12.0 Album cover long scan (16.0: always 1) */
 unsigned player_folder_order(void);        /* 17.0 Folder order: 0 Track number, 1 Track (Library), 2 Name */

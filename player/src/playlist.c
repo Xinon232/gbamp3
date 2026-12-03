@@ -286,6 +286,7 @@ static int modify(uint32_t id,unsigned kind,unsigned a,unsigned b,const char *ol
   if(!err)err=f_sync(&pf)!=FR_OK||write_file_head(&pf,id,nn,gen+1);
   if(f_close(&pf)!=FR_OK)err=-1;
   if(err)return -1;
+  folder_yield();   /* 17.0: the music between the two copies' changes (both closed) */
  }
  return 0;
 }
