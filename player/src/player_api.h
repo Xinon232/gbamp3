@@ -31,6 +31,7 @@ int player_play_next(const char *path);
 int player_add_queue(const char *path);   /* 17.0 Add to Queue */
 int player_queue_remove(unsigned w,const char *path);   /* 22.0 Remove from Queue: waiting song w (queue_remove_waiting) */
 void player_queue_clear(void);   /* 22.0 Clear Queue */
+int player_queue_move(unsigned w,int d);   /* 25.0: waiting song w one place up (-1) / down (+1) */
 unsigned player_output_hz(void);          /* actual FIFO output rate */
 unsigned player_output_mono(void);
 /* Volume Boost (v0.9.5): on/off switch (Settings) and level 0..3 = 0/+3/+6/+9 dB

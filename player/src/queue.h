@@ -42,6 +42,9 @@ int queue_add_queue(const char *path);
 int queue_remove_waiting(unsigned w,const char *path);
 /* 22.0 Clear Queue: every Play Next / queued song still to come. */
 void queue_clear_waiting(void);
+/* 25.0: waiting song w changes places with its neighbour (d -1: the one
+ * before, +1: the one after). -1 when there is none. */
+int queue_move_waiting(unsigned w,int d);
 void queue_set_mode(unsigned mode);
 /* Playlist edits while its queue plays: removal/move of base entries. */
 void queue_playlist_removed(uint32_t playlist,uint32_t index);

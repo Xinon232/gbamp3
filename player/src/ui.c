@@ -594,7 +594,7 @@ static void draw_info(struct Screen *s){
 #define ABOUT_PAGES 8
 static const char *const about_titles[ABOUT_PAGES]={"About","Controls","License","MP3 decoder","SD card and files","Text and fonts","More credits","Secret Settings"};
 static const char *const about_pages[ABOUT_PAGES][8]={
- {"gbamp3 22.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
+ {"gbamp3 25.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
  {"Start: Options   Select: Settings","A: Open / Play   B: Back","L+R: Lock   Start: Unlock","Now Playing: Left / Right","tap: prev / next, hold: seek","Up / Down: Volume Boost level","Playlist: hold A + Up / Down","Search: Start + A B L R Up Down"},
  {"gbamp3 is free software under","the GNU GPL version 3 or later,","with an additional permission","for linking with the Helix MP3","decoder (see NOTICES.md).","Contact: halimj.itch.io","halimj.itch.io","Credits: next pages."},
  {"Helix MP3 decoder","Helix DNA Client technology","included. (c) 1995-2002","RealNetworks, Inc.","All rights reserved.","License: RPSL 1.0","By Jon Recker and Ken Cooke;","Arduino version: Phil Schatzmann"},
@@ -1560,6 +1560,10 @@ static void reorder(struct Screen *s,int d){
    else if(d>0&&player_new_playlist_top()){player_set_new_playlist_top(0);b=s->count-1;}
    else return;}
   else{if(b==nr)return;player_fill();if(playlist_move(pl_index(a),pl_index(b))){flash("Save failed");return;}}}
+ else if(s->type==T_QUEUE){   /* 25.0: a waiting (Play Next / queued) song moves among the waiting ones only */
+  unsigned n=queue_items(0),w=queue_overlay_count(),first=n-w;
+  if(a<first||a>=n||b<first||b>=n||player_queue_move(a-first,d<0?-1:1))return;
+  enter(s);}
  else if(menu_kind(s)>=0){
   /* 17.0: Add to Queue is no saved entry: it stays right after Play Next (moving
    * it alone does nothing; a row moved onto it goes past it, with Play Next) */

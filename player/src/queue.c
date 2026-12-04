@@ -190,6 +190,10 @@ int queue_remove_waiting(unsigned w,const char *path){
  memmove(up+j,up+j+1,overlay_n-j-1);overlay_n--;pn_changed=1;return 0;
 }
 void queue_clear_waiting(void){if(overlay_n)pn_changed=1;overlay_n=0;}
+int queue_move_waiting(unsigned w,int d){
+ unsigned o=w+(unsigned)d;if(w>=overlay_n||o>=overlay_n)return -1;
+ uint8_t t=up[w];up[w]=up[o];up[o]=t;pn_changed=1;return 0;
+}
 void queue_set_mode(unsigned mode){
  if(mode>=MODE_COUNT)mode=MODE_NORMAL;
  if(mode==MODE_SHUFFLE&&queue_mode!=MODE_SHUFFLE)new_pass(base);
