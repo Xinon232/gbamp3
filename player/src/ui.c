@@ -182,10 +182,12 @@ static unsigned menu_id(const struct Screen *s,unsigned i){
  int kind=menu_kind(s);if(kind<0)return i;
  menu_order_files=player_file_ops();   /* v1.9: Song Options Rename / Delete */
  menu_order_convert=(s->type==T_SETTINGS&&conv_all_shown()?1u:0u)|(s->type==T_OPTIONS&&conv_source(s->path)?2u:0u)|(s->type==T_PLOPTIONS&&s->p2?4u:0u);   /* v2.0 */
- uint8_t ids[MENU_IDS+1];unsigned n=menu_order_visible(player_menus(),(unsigned)kind,
+ uint8_t ids[MENU_IDS+2];unsigned n=menu_order_visible(player_menus(),(unsigned)kind,
   s->type==T_OPTIONS&&s->p2,s->type==T_OPTIONS&&s->aux,ids);
  /* 17.0: Add List to Playlist (no saved entry) right after Add to Playlist, in Song Options opened from a list */
  if(s->type==T_OPTIONS&&s->has_src)for(unsigned k=0;k<n;k++)if(ids[k]==OPTION_ADD){memmove(ids+k+2,ids+k+1,n-k-1);ids[k+1]=OPTION_LIST;n++;break;}
+ /* 22.0: Remove from Queue (no saved entry) right after Song Info, for a waiting song of the Queue screen (p3) */
+ if(s->type==T_OPTIONS&&s->p3)for(unsigned k=0;k<n;k++)if(ids[k]==OPTION_INFO){memmove(ids+k+2,ids+k+1,n-k-1);ids[k+1]=OPTION_UNQUEUE;n++;break;}
  /* 20.0: Folder order (no saved entry) right above About in Settings; with Reorder menus On it moves with About */
  if(s->type==T_SETTINGS)for(unsigned k=0;k<n;k++)if(ids[k]==5){memmove(ids+k+1,ids+k,n-k);ids[k]=SETTING_FOLDER_ORDER;n++;break;}
  return i<n?ids[i]:0;
@@ -199,7 +201,7 @@ static const char *group_name(unsigned kind,const struct LibSong *s){
  return kind==GROUP_ARTISTS?library_artist(s->artist):kind==GROUP_GENRES?library_genre(s->genre):library_album(s->album);
 }
 static int options_current(const struct Screen *s){const struct NowPlaying *n=player_now();return player_loaded()&&n->valid&&n->key==storage_key(s->path);}
-static unsigned option_count(const struct Screen *s){unsigned f=player_file_ops();return (s->p2?3u:5u)+(s->aux?1u:0u)+(f&1)+(f>>1&1)+(conv_source(s->path)?1u:0u)+(s->has_src?1u:0u);}
+static unsigned option_count(const struct Screen *s){unsigned f=player_file_ops();return (s->p2?3u:5u)+(s->aux?1u:0u)+(f&1)+(f>>1&1)+(conv_source(s->path)?1u:0u)+(s->has_src?1u:0u)+(s->p3?1u:0u);}
 /* v1.9 collection options: Play, Shuffle Play, Play Next, Add to Playlist,
  * Info; Rename (folders) and Delete when switched on in Secret Settings. */
 static unsigned coll_rename(void){return (coll_kind==CK_FOLDER||coll_kind<=CK_GENRE)&&(player_file_ops()&1);}   /* v1.9.1: albums, artists, genres too */
@@ -213,6 +215,7 @@ static const char *option_label(const struct Screen *s,unsigned id){
  if(id==OPTION_CONVERT)return conv_label();
  if(id==OPTION_QUEUE)return "Add to Queue";
  if(id==OPTION_LIST)return "Add List to Playlist";   /* 17.0 */
+ if(id==OPTION_UNQUEUE)return "Remove from Queue";   /* 22.0 */
  return id==OPTION_PLAY&&s->p2?"Play / Pause":o[id];
 }
 /* v1.6 Show songs as File Names: the file name without ".mp3" / ".gac". */
@@ -591,7 +594,7 @@ static void draw_info(struct Screen *s){
 #define ABOUT_PAGES 8
 static const char *const about_titles[ABOUT_PAGES]={"About","Controls","License","MP3 decoder","SD card and files","Text and fonts","More credits","Secret Settings"};
 static const char *const about_pages[ABOUT_PAGES][8]={
- {"gbamp3 21.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
+ {"gbamp3 22.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
  {"Start: Options   Select: Settings","A: Open / Play   B: Back","L+R: Lock   Start: Unlock","Now Playing: Left / Right","tap: prev / next, hold: seek","Up / Down: Volume Boost level","Playlist: hold A + Up / Down","Search: Start + A B L R Up Down"},
  {"gbamp3 is free software under","the GNU GPL version 3 or later,","with an additional permission","for linking with the Helix MP3","decoder (see NOTICES.md).","Contact: halimj.itch.io","halimj.itch.io","Credits: next pages."},
  {"Helix MP3 decoder","Helix DNA Client technology","included. (c) 1995-2002","RealNetworks, Inc.","All rights reserved.","License: RPSL 1.0","By Jon Recker and Ken Cooke;","Arduino version: Phil Schatzmann"},
@@ -1025,7 +1028,9 @@ static void open_options(struct Screen *from,uint32_t i){
  uint32_t qi=from->type==T_FOLDER?i-dir_count():from->type==T_PLAYLIST?pl_entry(from,i):i;
  struct Screen *s=push(T_OPTIONS,"Song Options");memcpy(s->path,p,STORAGE_PATH);
  s->aux=(uint8_t)in_playlist;s->p0=pl;s->p1=in_playlist?qi:i;if(queue_ok){opt_src=*q;opt_src_index=qi;s->has_src=1;}
- if(from->type==T_QUEUE)s->has_src=2;   /* 17.0: Add List to Playlist adds the Queue screen's songs */
+ if(from->type==T_QUEUE){s->has_src=2;   /* 17.0: Add List to Playlist adds the Queue screen's songs */
+  /* 22.0: a waiting (Play Next / queued) song: p3 its place among them + 1 (Remove from Queue) */
+  unsigned k=0;if(i<from->p0&&!queue_item(i,qpath,&k)&&k==QITEM_WAITING){unsigned n=queue_items(0),w=queue_overlay_count();s->p3=i-(n-w)+1;}}
  open_screen(s);
 }
 static void open_now_options(void){
@@ -1423,7 +1428,11 @@ static void on_start(struct Screen *s){
  switch(s->type){
   case T_NOW:open_now_options();break;
   case T_FOLDER:if(s->count){if(s->sel<dir_count())open_folder_options(s,s->sel);else open_options(s,s->sel);}break;   /* v1.9: folder rows */
-  case T_SONGS:case T_PLAYLIST:case T_QUEUE:if(s->count)open_options(s,s->sel);break;   /* 17.0: the Queue screen (not its "Next from" row) */
+  case T_SONGS:case T_PLAYLIST:if(s->count)open_options(s,s->sel);break;
+  case T_QUEUE:if(!s->count)break;   /* 17.0: Song Options; 22.0: on "Next from", Clear Queue while songs wait */
+   if(s->p2&&s->sel==s->p0){if(queue_overlay_count()){struct Screen *n=push(T_CONFIRM,"Clear Queue?");n->aux=3;open_screen(n);}}
+   else open_options(s,s->sel);
+   break;
   case T_GROUPS:open_group_options(s,s->sel);break;   /* v1.9: albums, artists, genres */
   case T_PLAYLISTS:if(s->count&&s->sel!=new_row(s)){uint32_t id,idx=pl_index(s->sel);if(playlist_info(idx,&id,name_buf))break;struct Screen *n=push(T_PLOPTIONS,"Playlist Options");n->p0=id;n->p1=idx;
    memset(&coll_src,0,sizeof(coll_src));coll_src.kind=QUEUE_PLAYLIST;coll_src.playlist=id;coll_src.count=playlist_length(id);coll_kind=CK_PLAYLIST;coll_albums=0;open_screen(n);}break;
@@ -1494,6 +1503,10 @@ static void activate(struct Screen *s){
     else{if(s->has_src==1)player_play(&opt_src,opt_src_index);else{struct QueueSource *q=new_source();q->kind=QUEUE_SINGLE;memcpy(q->text,s->path,STORAGE_PATH);player_play(q,0);}depth--;open_now();}break;
    case OPTION_NEXT:if(player_play_next(s->path))flash("Queue full");pop();break;
    case OPTION_QUEUE:if(player_add_queue(s->path))flash("Queue full");pop();break;   /* 17.0 */
+   case OPTION_UNQUEUE:{unsigned w=s->p3-1;memcpy(qpath,s->path,STORAGE_PATH);int e=player_queue_remove(w,qpath);pop();   /* 22.0 (qpath: no buffer of its own, EWRAM is full) */
+    if(e)flash("Not in the queue");
+    else if(top()->type==T_QUEUE){struct Screen *q=top();enter(q);if(q->sel>=q->count&&q->count)q->sel=q->count-1;ensure_visible(q);invalidate_rows();cache_page(q);full_dirty=1;}
+    break;}
    case OPTION_LIST:{   /* 17.0: all the songs of the list Song Options was opened from */
     memset(&coll_src,0,sizeof(coll_src));
     if(s->has_src==1)coll_src=opt_src;else{coll_src.kind=COLL_QUEUE;coll_src.count=queue_items(0);}
@@ -1517,7 +1530,8 @@ static void activate(struct Screen *s){
    else coll_activate(s,i==PLOPT_SHUFFLE?CO_SHUFFLE:i==PLOPT_NEXT?CO_NEXT:i==PLOPT_QUEUE?CO_QUEUE:i==PLOPT_ADD?CO_ADD:i==PLOPT_CONVERT?CO_CONVERT:CO_INFO);   /* v1.9; v2.0 Convert */
    break;
   case T_CONFIRM:
-   if(i==1&&s->aux==2)conv_run(s->p2);     /* v2.0: conversion */
+   if(i==1&&s->aux==3){pop();player_queue_clear();if(top()->type==T_QUEUE){struct Screen *q=top();enter(q);if(q->sel>=q->count&&q->count)q->sel=q->count-1;ensure_visible(q);invalidate_rows();cache_page(q);full_dirty=1;}}   /* 22.0 Clear Queue */
+   else if(i==1&&s->aux==2)conv_run(s->p2);     /* v2.0: conversion */
    else if(i==1&&s->aux==1)coll_delete_run();   /* v1.9: song files */
    else if(i==1){player_fill();if(playlist_delete(s->p1))flash("Delete failed");depth=depth>=3?depth-2:1;enter(top());redraw();}
    else pop();
@@ -1550,7 +1564,7 @@ static void reorder(struct Screen *s,int d){
   /* 17.0: Add to Queue is no saved entry: it stays right after Play Next (moving
    * it alone does nothing; a row moved onto it goes past it, with Play Next) */
   unsigned ia=menu_id(s,a),ib=menu_id(s,b);
-  if(ia==OPTION_QUEUE||ia==OPTION_LIST)return;
+  if(ia==OPTION_QUEUE||ia==OPTION_LIST||ia==OPTION_UNQUEUE||ib==OPTION_UNQUEUE)return;   /* 22.0: Remove from Queue stays below Song Info */
   if(ib==OPTION_QUEUE||ib==OPTION_LIST){   /* (only Play Next / Add to Playlist is right above it) */
    if(d>0){if(b+1>=s->count)return;b++;}else{if(!b)return;b--;}
    ib=menu_id(s,b);}

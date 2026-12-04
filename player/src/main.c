@@ -744,6 +744,9 @@ int player_add_queue(const char *path){
  if(!started||ended)return player_play_next(path);
  return queue_add_queue(path);
 }
+/* 22.0: only songs still waiting: the decoder takes a song out of them when it starts it. */
+int player_queue_remove(unsigned w,const char *path){return queue_remove_waiting(w,path);}
+void player_queue_clear(void){queue_clear_waiting();}
 int player_play_next(const char *path){
  if(!started||ended){struct QueueSource *s=&tmp_src;unsigned k=strlen(path);if(k>=STORAGE_PATH)return -1;memset(s,0,sizeof(*s));s->kind=QUEUE_SINGLE;memcpy(s->text,path,k+1);player_play(s,0);return 0;}
  return queue_play_next(path);

@@ -2,7 +2,7 @@
 #pragma once
 #include <stdint.h>
 enum {MENU_HOME,MENU_SETTINGS,MENU_OPTIONS,MENU_PLAYLIST_OPTIONS,MENU_COUNT};
-enum {OPTION_PLAY,OPTION_NEXT,OPTION_ADD,OPTION_INFO,OPTION_REMOVE,OPTION_RENAME,OPTION_DELETE,OPTION_CONVERT,OPTION_QUEUE,OPTION_LIST};   /* v1.9: file Rename / Delete; v2.0 Convert; 17.0 Add to Queue, Add List to Playlist (no saved entries) */
+enum {OPTION_PLAY,OPTION_NEXT,OPTION_ADD,OPTION_INFO,OPTION_REMOVE,OPTION_RENAME,OPTION_DELETE,OPTION_CONVERT,OPTION_QUEUE,OPTION_LIST,OPTION_UNQUEUE};   /* v1.9: file Rename / Delete; v2.0 Convert; 17.0 Add to Queue, Add List to Playlist; 22.0 Remove from Queue (no saved entries) */
 /* v1.9 Playlist Options: stable IDs 0-2 as before, 3-6 new (shown after Play). */
 enum {PLOPT_PLAY,PLOPT_RENAME,PLOPT_DELETE,PLOPT_SHUFFLE,PLOPT_NEXT,PLOPT_ADD,PLOPT_INFO,PLOPT_CONVERT,PLOPT_QUEUE};   /* v2.0 Convert; 17.0 Add to Queue */
 /* 17.0: Add to Queue (OPTION_QUEUE, PLOPT_QUEUE) is no saved entry: it is shown

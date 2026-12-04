@@ -182,6 +182,14 @@ static int put(const char *path,unsigned last){
 }
 int queue_play_next(const char *path){return put(path,0);}
 int queue_add_queue(const char *path){return put(path,1);}   /* 17.0 Add to Queue: after every song to come */
+/* 22.0: its slot is free again once no song to come nor the history holds it (free_slot). */
+int queue_remove_waiting(unsigned w,const char *path){
+ unsigned j=w;
+ if(j>=overlay_n||strcmp(overlay[up[j]],path))for(j=0;j<overlay_n&&strcmp(overlay[up[j]],path);j++);
+ if(j>=overlay_n)return -1;
+ memmove(up+j,up+j+1,overlay_n-j-1);overlay_n--;pn_changed=1;return 0;
+}
+void queue_clear_waiting(void){if(overlay_n)pn_changed=1;overlay_n=0;}
 void queue_set_mode(unsigned mode){
  if(mode>=MODE_COUNT)mode=MODE_NORMAL;
  if(mode==MODE_SHUFFLE&&queue_mode!=MODE_SHUFFLE)new_pass(base);

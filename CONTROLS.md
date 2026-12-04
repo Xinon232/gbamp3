@@ -2,7 +2,7 @@
 
 Made by halimj, (C) 2026. halimj.itch.io.
 
-gbamp3 21.0: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
+gbamp3 22.0: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
 
 Put MP3 files, .gac caches and folders beneath /gbamp3 on the SD card. MP3 needs no conversion. GAC caches are prepared on a PC with the supplied converter (see CACHE.md). The GBA changes song files only when you ask it to (Rename, Delete or Convert, all Off unless switched on in Secret Settings); otherwise it writes only its own library, playlist and settings files in its folder /gbamp3/GBAMP3.SYS (visible on a PC; Folders and Update Library leave it out). No demo music is embedded.
 
@@ -88,12 +88,12 @@ Songs, Artists, Albums, Genres, an artist's or album's list, Folders, playlists 
 - Opened with R while Play Next or queued songs wait or one of them plays (R otherwise opens the list the music plays from). Top to bottom: the songs that played before (grey, up to 16 since the list was started), the playing song (play mark, selected when the screen opens), the songs Right goes forward through again (after Left), the Play Next and queued songs in the order they will play, then a row "Next from: " and the name of the list the music goes back to (folder, album, playlist, Songs, Search results; "(shuffled)" in SHUFFLE), followed by that list's songs from where it continues, to its end (none in SHUFFLE, whose next songs are not fixed). The list's songs are read as they come into view, as in the list itself.
 - A on a song: it plays now and Now Playing opens. A song that played before: the music goes back to it (as Left). A waiting song: the waiting songs before it are dropped. A song of the list: it plays from there and the waiting songs still play after it. A on the playing song: Now Playing.
 - A on "Next from": that list opens on the song it goes on from; B comes back.
-- START: Song Options of that song (with Add List to Playlist: the Queue's songs). B goes back. The screen follows the music while it is open (a song ends: the next one is marked).
+- START: Song Options of that song (with Add List to Playlist: the Queue's songs). On a waiting song (Play Next or queued, 22.0) Song Options also has Remove from Queue, right below Song Info: the song leaves the queue and the cursor stays where it was; the music is not touched. START on the "Next from" row while songs wait (22.0): Clear Queue? (No first); Yes removes every waiting song and the music goes on from its list. B goes back. The screen follows the music while it is open (a song ends: the next one is marked).
 - When the last Play Next or queued song has played, the music is back in its list: R opens the list again.
 
 ## Song Options
 
-- Play, Play Next, Add to Queue, Add to Playlist, Add List to Playlist (17.0, when opened from a list), Song Info. Opened from a playlist: also Remove from Playlist.
+- Play, Play Next, Add to Queue, Add to Playlist, Add List to Playlist (17.0, when opened from a list), Song Info. Opened from a playlist: also Remove from Playlist. Opened on the Queue screen from a waiting song (22.0): also Remove from Queue, right below Song Info (it does not move with Reorder menus).
 - For the song that is playing: Play / Pause replaces Play, and Play Next and Add to Queue are hidden. Add to Queue always stays right below Play Next: with Reorder menus On it moves with Play Next and cannot be moved alone. Remove from Playlist appears only when opened from a playlist; each action retains its meaning after a reorder.
 - Song Info: Title, Artist, Album, Genre, Filename, Format (for MP3 with the bitrate, e.g. MP3, 320 kbps, or MP3, VBR), Sample Rate, Stereo/Mono.
 - Add to Playlist lists your playlists and + New Playlist, which creates a playlist and adds the song in one step. Opened from a song in a playlist, that playlist is left out.
@@ -206,7 +206,7 @@ Host tests run the production library, folder, queue, playlist, settings and tex
 
 ## About / licence
 
-gbamp3 21.0. Copyright (C) 2026 halimj. halimj.itch.io.
+gbamp3 22.0. Copyright (C) 2026 halimj. halimj.itch.io.
 
 gbamp3 is free software, licensed under the GNU General Public License version 3 or later (GPL-3.0-or-later), with an additional permission for linking with the Helix MP3 decoder (the text is in NOTICES.md). The Helix MP3 decoder is licensed under the RealNetworks Public Source License 1.0. No warranty: gbamp3 is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY.
 
