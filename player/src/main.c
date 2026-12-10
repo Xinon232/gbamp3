@@ -765,16 +765,46 @@ unsigned player_output_mono(void){
  * Library then searches no folder on the card for it). */
 static uint32_t *lib_hash;static unsigned lib_hash_n;static struct LibSong hash_song;
 static uint32_t path_fnv(const char *p){uint32_t h=2166136261u;while(*p)h=(h^(uint8_t)*p++)*16777619u;return h;}
+/* The library's path hashes, sorted, each with the hash of its title
+ * and artist as a playlist entry stores them (26.0; 25.0: path
+ * hashes only). In the sort buffer, whose last REFRESH_BYTES are the
+ * playlist refresh's write buffer. A library larger than the table: the
+ * songs left out are checked on the card (prune) / looked up by
+ * library_find (refresh). */
+#define REFRESH_BYTES 4096u
+static unsigned lib_lower(uint32_t h){
+ unsigned a=0,b=lib_hash_n;
+ while(a<b){unsigned m=a+(b-a)/2;if(lib_hash[2*m]<h)a=m+1;else b=m;}
+ return a;
+}
 static int lib_known(const char *p){
- uint32_t h=path_fnv(p);unsigned a=0,b=lib_hash_n;
- while(a<b){unsigned m=a+(b-a)/2;if(lib_hash[m]<h)a=m+1;else b=m;}
- return a<lib_hash_n&&lib_hash[a]==h;
+ uint32_t h=path_fnv(p);unsigned a=lib_lower(h);
+ return a<lib_hash_n&&lib_hash[2*a]==h;
 }
 static void lib_hash_build(void){
- unsigned cap;lib_hash=(uint32_t*)(void*)library_scratch(&cap);cap/=4;lib_hash_n=0;
- for(uint32_t i=0;i<library_count()&&lib_hash_n<cap;i++){if(!library_song(i,&hash_song))lib_hash[lib_hash_n++]=path_fnv(hash_song.path);}
+ unsigned cap;lib_hash=(uint32_t*)(void*)library_scratch(&cap);cap=(cap-REFRESH_BYTES)/8;lib_hash_n=0;
+ for(uint32_t i=0;i<library_count()&&lib_hash_n<cap;i++){
+  if(library_song(i,&hash_song))continue;
+  lib_hash[2*lib_hash_n]=path_fnv(hash_song.path);lib_hash[2*lib_hash_n+1]=playlist_meta_hash(hash_song.title,hash_song.artist);lib_hash_n++;
+ }
  for(unsigned gap=lib_hash_n/2;gap;gap=gap==2?1:gap*5/11)   /* Shell sort */
-  for(unsigned i=gap;i<lib_hash_n;i++){uint32_t v=lib_hash[i];unsigned j=i;while(j>=gap&&lib_hash[j-gap]>v){lib_hash[j]=lib_hash[j-gap];j-=gap;}lib_hash[j]=v;}
+  for(unsigned i=gap;i<lib_hash_n;i++){
+   uint32_t v=lib_hash[2*i],d=lib_hash[2*i+1];unsigned j=i;
+   while(j>=gap&&lib_hash[2*(j-gap)]>v){lib_hash[2*j]=lib_hash[2*(j-gap)];lib_hash[2*j+1]=lib_hash[2*(j-gap)+1];j-=gap;}
+   lib_hash[2*j]=v;lib_hash[2*j+1]=d;
+  }
+}
+static uint8_t *lib_refresh_buf(void){unsigned cap;return library_scratch(&cap)+cap-REFRESH_BYTES;}
+/* 26.0: 1 and the library's title, artist and length when the library has
+ * path p with another title or artist than the entry's (hash mh): tags changed on a
+ * computer. 0: the same tags (no card read), or not in the library. */
+static int lib_meta(const char *p,uint32_t mh,const char **title,const char **artist,uint32_t *ms){
+ uint32_t h=path_fnv(p),id;unsigned a=lib_lower(h),listed=0;
+ for(;a<lib_hash_n&&lib_hash[2*a]==h;a++){listed=1;if(lib_hash[2*a+1]==mh)return 0;}
+ if(!listed&&lib_hash_n>=library_count())return 0;   /* not in the library */
+ if(library_find(p,&id)||library_song(id,&hash_song))return 0;
+ if(playlist_meta_hash(hash_song.title,hash_song.artist)==mh)return 0;
+ *title=hash_song.title;*artist=hash_song.artist;*ms=hash_song.duration_ms;return 1;
 }
 int player_update_library(LibraryProgress cb){
  audio_stop();
@@ -807,7 +837,8 @@ int player_update_library(LibraryProgress cb){
   for(unsigned i=0;i<playlist_count();i++){
    uint32_t id;unsigned removed;if(playlist_info(i,&id,0))continue;
    if(cb)cb(9,i);
-   playlist_prune(id,lib_known,queue_playlist_removed,&removed);
+   unsigned refreshed;   /* 26.0: titles / artists changed on a computer, in the same reading */
+   playlist_prune(id,lib_known,lib_meta,lib_refresh_buf(),REFRESH_BYTES,queue_playlist_removed,&removed,&refreshed);
    if(removed&&queue_source()->kind==QUEUE_PLAYLIST&&queue_source()->playlist==id){memcpy(&app.queue,queue_source(),sizeof(app.queue));app.queue_index=queue_index();state_dirty=1;}
   }
   folder_sort_busy=0;folder_sort_epoch++;

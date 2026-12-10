@@ -2,7 +2,7 @@
 
 Made by halimj, (C) 2026. halimj.itch.io.
 
-gbamp3 25.0: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
+gbamp3 26.0: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
 
 Put MP3 files, .gac caches and folders beneath /gbamp3 on the SD card. MP3 needs no conversion. GAC caches are prepared on a PC with the supplied converter (see CACHE.md). The GBA changes song files only when you ask it to (Rename, Delete or Convert, all Off unless switched on in Secret Settings); otherwise it writes only its own library, playlist and settings files in its folder /gbamp3/GBAMP3.SYS (visible on a PC; Folders and Update Library leave it out). No demo music is embedded.
 
@@ -120,7 +120,7 @@ Songs, Artists, Albums, Genres, an artist's or album's list, Folders, playlists 
 - Hold A and press Up / Down to move the selected song or playlist (songs and playlists never pass + Add Songs or + New Playlist).
 - START on a song in a playlist: Song Options, including Remove from Playlist.
 - START on the playlist list: Playlist Options with Play, Shuffle Play, Play Next, Add to Queue, Info, Convert to GAC / MP3 (Conversion On), Rename and Delete Playlist. Rename and Delete Playlist do not depend on the Secret Settings switches. Delete asks for confirmation; No is selected first.
-- There is no limit on the number of playlists or songs. A song whose file is missing is not shown (a moment after the list appears: the files are checked while it is shown) and skipped during playback; Update Library removes it from the playlist (only a file that is really gone: never because the card could not be read).
+- There is no limit on the number of playlists or songs. A song whose file is missing is not shown (a moment after the list appears: the files are checked while it is shown) and skipped during playback; Update Library removes it from the playlist (only a file that is really gone: never because the card could not be read). A song renamed or moved on a computer counts as gone (renamed or moved in gbamp3, it stays). Update Library also gives playlist songs the title and artist their files now have (26.0: tags changed on a computer).
 
 ## Search
 
@@ -207,7 +207,7 @@ Host tests run the production library, folder, queue, playlist, settings and tex
 
 ## About / licence
 
-gbamp3 25.0. Copyright (C) 2026 halimj. halimj.itch.io.
+gbamp3 26.0. Copyright (C) 2026 halimj. halimj.itch.io.
 
 gbamp3 is free software, licensed under the GNU General Public License version 3 or later (GPL-3.0-or-later), with an additional permission for linking with the Helix MP3 decoder (the text is in NOTICES.md). The Helix MP3 decoder is licensed under the RealNetworks Public Source License 1.0. No warranty: gbamp3 is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY.
 

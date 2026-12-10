@@ -34,6 +34,14 @@ int playlist_swap(uint32_t id,unsigned i,unsigned j);
 int playlist_rename_paths(const char *old,const char *new,unsigned dir);
 /* 11.0 Update Library: removes the entries whose song file is absent
  * (never on a read error: -1, the rest kept); known(path) 1: in the
- * library (kept, no card search). on_removed(id, at): each
- * removal in order, `at` its index at that moment. */
-int playlist_prune(uint32_t id,int (*known)(const char *path),void (*on_removed)(uint32_t id,uint32_t at),unsigned *removed);
+ * library (kept, no card search). on_removed(id, at): each removal in
+ * order, `at` its index at that moment. 26.0: entries whose song the
+ * library has with another title or artist take the library's (meta, in
+ * the same reading of the playlist); buf: scratch of at least 2 KB (the
+ * marks, several entries per read / write; 0: no refresh). */
+int playlist_prune(uint32_t id,int (*known)(const char *path),int (*meta)(const char *path,uint32_t mh,const char **title,const char **artist,uint32_t *ms),
+                   uint8_t *buf,unsigned bytes,void (*on_removed)(uint32_t id,uint32_t at),unsigned *removed,unsigned *changed);
+/* 26.0: meta(path, mh, ...) for playlist_prune gives 1 and the library's
+ * title, artist and length when the library has path with a title / artist
+ * whose playlist_meta_hash is not mh (0: the same, or not in the library). */
+uint32_t playlist_meta_hash(const char *title,const char *artist);
