@@ -10,6 +10,8 @@ import gac4
 HEADER=struct.Struct('<8sHH13I')
 BLOCK=gac4.BLOCK
 RATES=(32768,44151)
+# Music files converted to GAC (everything FFmpeg decodes; 3.4: not only MP3)
+MUSIC_EXT=('.mp3','.flac','.wav','.ogg','.oga','.opus','.m4a','.aac','.wma','.aif','.aiff','.mka','.ape','.wv','.mp2','.ac3')
 ART_BYTES=(8192,2048)   # 64x64 covers (gbamp3 v1.8+); 32x32 from earlier converters
 MAX_TOTAL=0x7fffffff    # frames per file the player accepts (player/src/gac4.c gac_header)
 Cancelled=gac4.Cancelled
@@ -116,10 +118,21 @@ def build(pcm,rate,meta,art=None,channels=2):
     return container(rate,channels,total,firsts,blocks,meta,art)
 
 def read_tags(src,ffmpeg):
-    result=run([ffmpeg,'-nostdin','-v','error','-i',str(src),'-map_metadata','0','-f','ffmetadata','pipe:1'])
-    if result.returncode: raise ValueError('ffmpeg failed: '+result.stderr[:4096].decode(errors='replace'))
-    tags={};line='';escaped=False
-    for c in result.stdout.decode('utf-8',errors='replace'):
+    """Tags of the file, then those of its first audio stream for what is
+    still missing (OGG and Opus keep their tags on the stream, not the file)."""
+    tags={}
+    for where in ('0','0:s:a:0'):
+        result=run([ffmpeg,'-nostdin','-v','error','-i',str(src),'-map_metadata',where,'-f','ffmetadata','pipe:1'])
+        if result.returncode:
+            if where=='0': raise ValueError('ffmpeg failed: '+result.stderr[:4096].decode(errors='replace'))
+            continue
+        _parse_ffmetadata(result.stdout,tags)
+    tags.setdefault('title',src.stem)
+    return tags
+
+def _parse_ffmetadata(data,tags):
+    line='';escaped=False
+    for c in data.decode('utf-8',errors='replace'):
         if escaped: line+=c if c!='\n' else ' ';escaped=False
         elif c=='\\': escaped=True
         elif c=='\n':
@@ -127,8 +140,6 @@ def read_tags(src,ffmpeg):
                 k,v=line.split('=',1);tags.setdefault(k.lower(),v)
             line=''
         else: line+=c
-    tags.setdefault('title',src.stem)
-    return tags
 
 class Skipped(ValueError):
     """The .gac already exists and overwrite is off: nothing was done."""
@@ -646,20 +657,21 @@ def validate_pairs(pairs):
 
 
 def collect(inputs,recursive=False,output_dir=None,direction='mp3_to_gac'):
-    """(mp3, gac) pairs. Folders give their *.mp3 (all subfolders when
-    recursive); with output_dir, folder structure below the chosen folder is
-    kept, otherwise each .gac goes next to its MP3."""
+    """(music, gac) or (gac, mp3) pairs. Folders give their music files
+    (MUSIC_EXT; .gac for gac_to_mp3; all subfolders when recursive); with
+    output_dir, folder structure below the chosen folder is kept, otherwise
+    each output goes next to its source."""
     if direction not in ('mp3_to_gac', 'gac_to_mp3'):
         raise ValueError('unknown conversion direction')
-    source_ext, target_ext = ('.mp3', '.gac') if direction == 'mp3_to_gac' else ('.gac', '.mp3')
+    source_ext, target_ext = (MUSIC_EXT, '.gac') if direction == 'mp3_to_gac' else (('.gac',), '.mp3')
     pairs=[];seen=set()
     for path in map(pathlib.Path,inputs):
         if path.is_dir():
-            found=sorted((p for p in (path.rglob('*') if recursive else path.iterdir()) if p.is_file() and p.suffix.lower()==source_ext),key=lambda p:str(p).lower())
+            found=sorted((p for p in (path.rglob('*') if recursive else path.iterdir()) if p.is_file() and p.suffix.lower() in source_ext),key=lambda p:str(p).lower())
             for p in found:
                 rel=p.relative_to(path).with_suffix(target_ext)
                 pairs.append((p,(pathlib.Path(output_dir)/path.name/rel) if output_dir else p.with_suffix(target_ext)))
-        elif path.suffix.lower() == source_ext:
+        elif path.suffix.lower() in source_ext:
             pairs.append((path,(pathlib.Path(output_dir)/(path.stem+target_ext)) if output_dir else path.with_suffix(target_ext)))
     out=[]
     for a,b in pairs:

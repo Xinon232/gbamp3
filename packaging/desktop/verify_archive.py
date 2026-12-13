@@ -32,7 +32,7 @@ def verify(build_dir: Path) -> dict:
     info = json.loads((build_dir / 'build-info.json').read_text())
     artifacts = build_dir / 'artifacts'
     check_manifest(artifacts)
-    extension = '.tar.gz' if info['target'].startswith('linux') else '.zip'
+    extension = '.zip'
     name = f"gbacache-{info['target']}{extension}"
     archive = artifacts / name
     digest = sha256(archive)
@@ -46,6 +46,8 @@ def verify(build_dir: Path) -> dict:
                 stream.extractall(destination, filter='data')
         elif sys.platform == 'darwin':
             subprocess.run(['ditto', '-x', '-k', str(archive), str(destination)], check=True)
+        elif sys.platform.startswith('linux'):      # as a user unpacks it: unzip keeps the executable bits
+            subprocess.run(['unzip', '-q', str(archive), '-d', str(destination)], check=True)
         else:
             shutil.unpack_archive(archive, destination)
         package = destination / Path(info['package_root']).name

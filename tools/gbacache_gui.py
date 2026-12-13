@@ -89,7 +89,7 @@ class ConverterGUI:
                                         [(False, "Don't include subfolders"), (True, 'Include subfolders')])
         self.rates = ttk.LabelFrame(panel, text='Sample rate', padding=6)
         self.rates.grid(row=4, column=0, sticky='ew', pady=8)
-        self.rate_radios = self._radios(self.rates, self.rate, [(32768, '32.768 kHz'), (44151, '44.151 kHz')])
+        self.rate_radios = self._radios(self.rates, self.rate, [(32768, '32.768 kHz (recommended)'), (44151, '44.151 kHz')])
         output = ttk.Frame(panel)
         output.grid(row=5, column=0, sticky='ew')
         self.output_radios = self._radios(output, self.output_mode, [('replace', ''), ('beside', ''), ('folder', '')])
@@ -194,12 +194,13 @@ class ConverterGUI:
 
     def update_output_state(self):
         forward = self.direction.get() == 'mp3_to_gac'
-        source, target = ('MP3', 'GAC') if forward else ('GAC', 'MP3')
+        source, target = ('Music', 'GAC') if forward else ('GAC', 'MP3')
+        files = 'music files' if forward else 'GACs'
         self.direction_label.configure(text=f'{source} → {target}')
         for widget, label in zip(self.output_radios, (
-                f'Replace {source}s with {target} files',
-                f'Keep {source}s and create {target} copies in the same folder',
-                f'Keep {source}s and create {target} copies here:')):
+                f'Replace {files} with {target} files',
+                f'Keep {files} and create {target} copies in the same folder',
+                f'Keep {files} and create {target} copies here:')):
             widget.configure(text=label)
         self.rates.grid() if forward else self.rates.grid_remove()
         self.channel_frame.grid() if forward else self.channel_frame.grid_remove()
@@ -232,12 +233,13 @@ class ConverterGUI:
         if self.busy:
             return
         self.direction.set('gac_to_mp3' if self.direction.get() == 'mp3_to_gac' else 'mp3_to_gac')
-        suffix = '.mp3' if self.direction.get() == 'mp3_to_gac' else '.gac'
-        kept = tuple(path for path in self.inputs if path in self._folders or path.suffix.lower() == suffix)
+        exts = gbacache.MUSIC_EXT if self.direction.get() == 'mp3_to_gac' else ('.gac',)
+        kept = tuple(path for path in self.inputs if path in self._folders or path.suffix.lower() in exts)
         removed = len(self.inputs) - len(kept)
         self.inputs = kept
         self._refresh_inputs()
-        self.status.set(f'Direction changed; removed {removed} incompatible song(s). Folders will be scanned for {suffix} files.')
+        what = 'music' if self.direction.get() == 'mp3_to_gac' else '.gac'
+        self.status.set(f'Direction changed; removed {removed} incompatible song(s). Folders will be scanned for {what} files.')
 
     def _refresh_inputs(self):
         self.file_list.delete(0, 'end')
@@ -248,13 +250,13 @@ class ConverterGUI:
     def add_inputs(self, paths):
         if self.busy:
             return
-        suffix = '.mp3' if self.direction.get() == 'mp3_to_gac' else '.gac'
+        exts = gbacache.MUSIC_EXT if self.direction.get() == 'mp3_to_gac' else ('.gac',)
         known = set(self.inputs)
         rejected = 0
         for raw in paths:
             path = Path(raw).expanduser().absolute()
             is_folder = path.is_dir()
-            if not is_folder and path.suffix.lower() != suffix:
+            if not is_folder and path.suffix.lower() not in exts:
                 rejected += 1
                 continue
             if path not in known:
@@ -264,12 +266,16 @@ class ConverterGUI:
                     self._folders.add(path)
         self._refresh_inputs()
         if rejected:
-            self.status.set(f'Ignored {rejected} incompatible file(s); choose {suffix} songs or folders.')
+            what = 'music files (mp3, flac, wav, ogg, m4a, …)' if self.direction.get() == 'mp3_to_gac' else '.gac songs'
+            self.status.set(f'Ignored {rejected} incompatible file(s); choose {what} or folders.')
 
     def select_files(self):
-        ext = 'mp3' if self.direction.get() == 'mp3_to_gac' else 'gac'
-        files = filedialog.askopenfilenames(parent=self.root, title=f'Choose {ext.upper()} songs',
-                                           filetypes=[(ext.upper(), f'*.{ext} *.{ext.upper()}')])
+        if self.direction.get() == 'mp3_to_gac':
+            pats = ' '.join(f'*{e} *{e.upper()}' for e in gbacache.MUSIC_EXT)
+            title, types = 'Choose music files', [('Music', pats), ('All files', '*')]
+        else:
+            title, types = 'Choose GAC songs', [('GAC', '*.gac *.GAC')]
+        files = filedialog.askopenfilenames(parent=self.root, title=title, filetypes=types)
         if files:
             self.add_inputs(self.root.tk.splitlist(files) if isinstance(files, str) else files)
 
@@ -347,14 +353,14 @@ class ConverterGUI:
                                      direction=options['direction'])
             gbacache.validate_pairs(pairs)
             if not pairs:
-                extension = 'MP3' if options['direction'] == 'mp3_to_gac' else 'GAC'
-                raise ValueError(f'No {extension} songs found. Check the folder scope or add songs.')
+                extension = 'music' if options['direction'] == 'mp3_to_gac' else 'GAC'
+                raise ValueError(f'No {extension} files found. Check the folder scope or add songs.')
             self.events.put(('ready', (pairs, ffmpeg, options)))
         except Exception as error:
             self.events.put(('error', str(error)))
 
     def confirm_replace(self, count, direction):
-        source, target = ('MP3', 'GAC') if direction == 'mp3_to_gac' else ('GAC', 'MP3')
+        source, target = ('music', 'GAC') if direction == 'mp3_to_gac' else ('GAC', 'MP3')
         return messagebox.askyesno(
             f'Replace {source} files',
             f'{count} {source} file(s) will be deleted only after their {target} files are saved and checked. '

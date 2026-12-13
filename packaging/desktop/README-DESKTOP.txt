@@ -20,8 +20,9 @@ The Windows executable is unsigned and may trigger SmartScreen. Do not treat
 these packages as signed/trusted installations or bypass unknown-file warnings
 without checking the source and published SHA-256 first.
 
-Use Add songs or Add folder. Switch direction beside MP3 → GAC to decode GAC
-back to MP3. Choose an output option, then start. Defaults preserve originals.
+Use Add songs or Add folder: MP3, FLAC, WAV, OGG, Opus, M4A, AAC, WMA, AIFF
+and other music files become GAC. Switch direction beside Music → GAC to
+decode GAC back to MP3. Choose an output option, then start. Defaults preserve originals.
 Replacement always requires confirmation. Existing destinations are skipped.
 The application saves preferences, not the song queue, in your user profile.
 Several songs are converted at the same time, one per processor core (at

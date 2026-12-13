@@ -48,7 +48,7 @@ def package_verified(build_dir: Path) -> Path:
         subprocess.run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent',
                         str(package), str(archive)], check=True)
     else:
-        fmt = 'gztar' if target.startswith('linux') else 'zip'
+        fmt = 'zip'       # Linux too (zip keeps the executable bits for unzip and file managers)
         archive = Path(shutil.make_archive(str(base), fmt, root_dir=package.parent, base_dir=package.name))
     write_artifact_manifest(artifacts, archive, info['ffmpeg'])
     # Read back member names: missing executable/notices is never a release asset.

@@ -10,7 +10,7 @@ Put MP3 files, .gac caches and folders beneath /gbamp3 on the SD card. MP3 needs
 
 For everyone who wants to start listening right away, here are the basics:
 
-- Copy gbamp3.gba to your SD card and your music into the folder /gbamp3 (subfolders are fine): MP3 files as they are, or GAC files made with the converter for the PC.
+- Copy gbamp3.gba to your SD card and your music into the folder /gbamp3 (subfolders are fine): MP3 files as they are, or GAC files made with the converter for the PC (it also converts FLAC, WAV, OGG, M4A and other music files, keeping their tags).
 - Start gbamp3 from your flashcart, press SELECT and choose Update Library: gbamp3 reads the tags and album covers of all your songs. Run it again after adding new music. (Folders on Home works even before that.)
 - Up / Down choose, A opens or plays, B goes back. Home lists Now Playing, Playlists, Folders, Search, Artists, Albums, Genres and Songs.
 - Now Playing: A play / pause, Left / Right previous / next song (hold: seek), START Song Options.
