@@ -23,7 +23,7 @@ The source is portable Python; the release verification lists what was executed 
 
 ## Choose the rate and layout
 
-Leave the rate checkbox unchecked for **32768 samples/second/channel**, the normal cache rate. **44,150.6 Hz** gives the best stereo quality: it passes the same emulator checks as 32768 Hz and needs about 64% CPU on dense stereo music. The 65.536 kHz rate of earlier versions was removed in v0.9.0. An underrun pauses playback briefly and resumes; the player does not silently reduce the rate.
+Use **32768 samples/second/channel** (the default and the recommended rate). It is the rate of the GBA's sound output, so every sample is played for exactly the same time. **44,150.6 Hz** still plays, but the GBA's 65.536 kHz output holds its samples for unequal times, which adds faint extra tones that grow with pitch (a rough edge on cymbals and "s" sounds; none at 32768 Hz); it also needs about 64% CPU on dense stereo music. The converter remembers the last rate chosen (settings.json in the user's settings folder), also after a new download. The 65.536 kHz rate of earlier versions was removed in v0.9.0. An underrun pauses playback briefly and resumes; the player does not silently reduce the rate.
 
 44,150.6 Hz uses the 65.536 kHz GBA output-stage setting (8-bit PWM); 32768 Hz uses 9-bit PWM, but DirectSound stereo delivers 8-bit samples to each side either way. The 44,150.6 Hz stream uses a fixed 380-cycle timer, actually 44150.568421 samples/second; the file stores nominal 44151, an approximately 10-ppm slower playback difference. Higher numeric rate does not restore frequencies missing from the original MP3.
 
@@ -48,7 +48,7 @@ python3 tools/gbacache.py ALBUM -o converted-32k
 # after its GAC is verified (--overwrite also replaces existing .gac files).
 python3 tools/gbacache.py MUSIC -r --replace
 
-# 44,150.6 Hz hardware rate (nominal integer 44151 in file): best stereo.
+# 44,150.6 Hz hardware rate (nominal integer 44151 in file); not recommended: see above.
 python3 tools/gbacache.py SONG.mp3 --rate 44151 -o converted-44k
 
 # Mono layout, about 30% smaller.

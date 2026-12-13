@@ -16,7 +16,7 @@ For everyone who wants to start listening right away, here are the basics:
 - Now Playing: A play / pause, Left / Right previous / next song (hold: seek), START Song Options.
 - Lost the playing song? Press R (anywhere, Now Playing too): the list the music plays from opens on it; B goes back.
 - SELECT opens Settings from almost any screen: Playback Mode (Normal, Repeat All, Repeat One, Shuffle), Update Library, Output (Stereo / Mono), Volume Boost.
-- MP3 plays without conversion and sounds best with Output: Mono. For the best sound, also in stereo, convert your songs to GAC on a PC.
+- MP3 plays without conversion and sounds best with Output: Mono. For the best sound, also in stereo, convert your songs to GAC on a PC. Use the converter's 32.768 kHz sample rate (its default): it is the recommended rate (see Audio).
 - L+R locks the buttons: the screen goes black and the music keeps playing. Hold START for 1 second to unlock.
 
 It is highly recommended to read the rest of this PDF: it explains every screen, playlists, search, the settings and the converter.
@@ -197,6 +197,7 @@ Songs, Artists, Albums, Genres, an artist's or album's list, Folders, playlists 
 ## Audio
 
 - MP3 plays at 32768 Hz in Stereo and Mono, signed 8-bit: one sample per cycle of the GBA's 32.768 kHz output, like 32768 Hz GAC. At the lower rates of v0.9.9-v1.0 MP3 could turn screechy after a seek, pause or song start on real hardware. Stereo keeps 4 of the 32 frequency bands (up to about 2.8 kHz at 44.1 kHz; 8 of 32 at 16-24 kHz, the same range). In Mono, MP3s at 32-48 kHz keep 8 of the 32 frequency bands instead of 6 (7 at 48 kHz): up to about 5.5 kHz at 44.1 kHz (before: 4.1 kHz), 5.2 kHz at 48 kHz, 4 kHz at 32 kHz. Constant-bitrate files above 256 kbps keep 6 bands so the heaviest files stay within the CPU. GAC plays at its cache rate (32768 or 44150.6 Hz) with noise-shaped 8-bit output; Mono plays the stored mid channel.
+- Recommended GAC rate: 32.768 kHz, the converter's default. It is the rate of the GBA's own sound output, so every sample lasts exactly the same time and nothing is added to the sound. 44.1 kHz GAC files play, but the GBA can only hold their samples for unequal times (its output runs at 65.536 kHz, which is not a whole multiple of 44.1 kHz). This adds faint extra tones that grow with the pitch of the music: hardly audible in calm, low music, but a rough, metallic edge on cymbals, hi-hats and "s" sounds (measured in a simulation of the GBA's output: about -50 dB at 440 Hz, -33 dB at 3 kHz, -16 dB at 10 kHz; none at 32.768 kHz). The converter remembers the last rate chosen, also after downloading it again: if it shows 44.151 kHz, choose 32.768 kHz once.
 - 44.1 kHz on the screen (21.0): the GBA makes its sound rates by dividing its 16.78 MHz clock by a whole number, and 44100 Hz (CD quality) is not one of them. A 44 kHz GAC file is made at the nearest one, 44150.6 Hz (0.1 % away; pitch and speed are right), and Now Playing and Song Info show it as 44.1 kHz (before: 44.2 kHz).
 - An unreadable or invalid song shows an error on Now Playing; other songs remain playable.
 - About 0.3 s (GAC 44 kHz) to 0.8 s (MP3) of audio is buffered and topped up before playlist writes. If a slow card empties it, output pauses briefly and resumes.
