@@ -47,9 +47,11 @@ int state_load(struct AppState *s){
  s->last_song[STORAGE_PATH-1]=0;s->queue.text[STORAGE_PATH-1]=0;
  if(s->mode>=MODE_COUNT)s->mode=MODE_NORMAL;if(s->search_field>3)s->search_field=0;
  if(s->boost_on>1||s->boost_level>3){s->boost_on=0;s->boost_level=0;}
- if(s->auto_update>1)s->auto_update=0;
+ s->auto_update=0;   /* 27.0: Auto-update library is gone */
  if(s->song_files>1)s->song_files=0;
- if(s->song_types>2)s->song_types=0;if(((s->flags>>5)&3)==3)s->flags&=(uint8_t)~0x60u;   /* bit 0 (18.0) Hold B for Home Off (the former letter box bit, cleared on loading since 16.0), bits 1-2 file operations, 3-4 Letter Box (17.0: both set: Folder order Track (Library)), 5-6 conversion, 7 the 11.0 Hold START reset is done (new_playlist_top bit 1 holds that switch, set = Off; bit 2, 11.0: + Add Songs on top) */
+ if(s->song_types>2)s->song_types=0;if(((s->flags>>5)&3)==3)s->flags&=(uint8_t)~0x60u;
+ /* 27.0: Hold B for Home and Hold START to unlock always on; Rename / Delete files one switch (either on: both on) */
+ s->flags&=(uint8_t)~1u;s->new_playlist_top&=(uint8_t)~2u;if(s->flags&6u)s->flags|=6u;   /* bit 0 (18.0) Hold B for Home Off (the former letter box bit, cleared on loading since 16.0), bits 1-2 file operations, 3-4 Letter Box (17.0: both set: Folder order Track (Library)), 5-6 conversion, 7 the 11.0 Hold START reset is done (new_playlist_top bit 1 holds that switch, set = Off; bit 2, 11.0: + Add Songs on top) */
  /* 11.0: Hold START to unlock is On once for every card, also where it was
   * switched Off before (10.0 and the v2.2 test build cleared bit 7 on
   * loading); a later Off is saved with bit 7 set and kept. */

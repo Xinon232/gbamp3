@@ -177,7 +177,10 @@ static int menu_kind(const struct Screen *s){
 }
 _Static_assert(OPTION_QUEUE==PLOPT_QUEUE,"one id for Add to Queue in both menus");
 /* 20.0: Secret Settings row -> the id the rows had before Folder order moved to Settings. */
-static unsigned secret_id(unsigned row){return row<3?row:row+1;}
+/* 27.0: six rows; their ids as before (1 Auto-update library, 2 Show Songs,
+ * 3 Folder order, 6 Delete files, 8 Hold START, 9 Hold B are gone; 5 is Edit
+ * files, Rename and Delete) */
+static unsigned secret_id(unsigned row){static const uint8_t id[]={4,0,5,7,10,11};return row<6?id[row]:11;}
 static unsigned menu_id(const struct Screen *s,unsigned i){
  int kind=menu_kind(s);if(kind<0)return i;
  menu_order_files=player_file_ops();   /* v1.9: Song Options Rename / Delete */
@@ -316,17 +319,13 @@ static void row(const struct Screen *s,uint32_t i,char *out,unsigned cap,uint8_t
   case T_OPTIONS:t=option_label(s,menu_id(s,i));break;
   case T_PLOPTIONS:{static const char *const o[]={"Play","Rename","Delete Playlist","Shuffle Play","Play Next","Add to Playlist","Info"};unsigned id=menu_id(s,i);t=id==PLOPT_CONVERT?conv_label():id==PLOPT_QUEUE?"Add to Queue":o[id];break;}
   case T_COPTIONS:{static const char *const o[]={"Play","Shuffle Play","Play Next","Add to Playlist","Info","Rename","Delete"};unsigned id=coll_id(i);t=id==CO_CONVERT?conv_label():id==CO_QUEUE?"Add to Queue":o[id];break;}
-  case T_SECRET:{static const char *const types[]={"Show Songs: MP3 + GAC","Show Songs: only MP3","Show Songs: only GAC"};
+  case T_SECRET:{
    if(s->p0==i){t="Sure?";break;}
    i=secret_id(i);   /* 20.0: Folder order moved to Settings */
    t=i==0?(player_menus()->enabled&MENU_ORDER_ON?"Reorder menus (A+DPAD): On":"Reorder menus (A+DPAD): Off"):
-   i==1?(player_auto_update()?"Auto-update library: On":"Auto-update library: Off"):
-   i==2?types[player_song_types()]:
    i==4?(player_folder_ext()?"Folder file extension: On":"Folder file extension: Off"):
-   i==5?(player_file_ops()&1?"Rename files: On":"Rename files: Off"):i==6?(player_file_ops()&2?"Delete files: On":"Delete files: Off"):
+   i==5?(player_file_ops()?"Edit files: On":"Edit files: Off"):
    i==7?(player_conversion()==1?"Conversion: MP3>GAC":player_conversion()==2?"Conversion: GAC>MP3":"Conversion: Off"):
-   i==8?(player_hold_unlock()?"Hold START to unlock: On":"Hold START to unlock: Off"):
-   i==9?(player_home_hold()?"Hold B for Home: On":"Hold B for Home: Off"):
    i==10?"Delete configuration":"Delete library index";break;}
   case T_CONFIRM:t=i?"Yes":"No";break;
   case T_QUEUE:{unsigned k=0;int r=queue_screen_row(s,i,&k);
@@ -594,7 +593,7 @@ static void draw_info(struct Screen *s){
 #define ABOUT_PAGES 8
 static const char *const about_titles[ABOUT_PAGES]={"About","Controls","License","MP3 decoder","SD card and files","Text and fonts","More credits","Secret Settings"};
 static const char *const about_pages[ABOUT_PAGES][8]={
- {"gbamp3 26.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
+ {"gbamp3 27.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
  {"Start: Options   Select: Settings","A: Open / Play   B: Back","L+R: Lock   Start: Unlock","Now Playing: Left / Right","tap: prev / next, hold: seek","Up / Down: Volume Boost level","Playlist: hold A + Up / Down","Search: Start + A B L R Up Down"},
  {"gbamp3 is free software under","the GNU GPL version 3 or later,","with an additional permission","for linking with the Helix MP3","decoder (see NOTICES.md).","Contact: halimj.itch.io","halimj.itch.io","Credits: next pages."},
  {"Helix MP3 decoder","Helix DNA Client technology","included. (c) 1995-2002","RealNetworks, Inc.","All rights reserved.","License: RPSL 1.0","By Jon Recker and Ken Cooke;","Arduino version: Phil Schatzmann"},
@@ -939,7 +938,7 @@ static void enter(struct Screen *s){
   case T_ARTIST:s->count=2;break;
   case T_OPTIONS:s->p2=options_current(s);s->count=option_count(s);break;
   case T_PLOPTIONS:s->p2=coll_convertible();s->count=7+s->p2;break;   /* v1.9; v2.0 p2: Convert shown; 11.0: no Add to Playlist */
-  case T_SECRET:s->count=11;break;   /* 18.0: Hold B for Home; 20.0: Folder order moved to Settings */
+  case T_SECRET:s->count=6;break;   /* 27.0: six rows */
   case T_COPTIONS:coll_conv=coll_convertible();s->count=coll_count();break;
   case T_CONFIRM:s->count=2;break;
   case T_FOLDER:folder_bind(&dirs,s->path,FOLDER_DIRS);folder_bind(&songs,s->path,FOLDER_SONGS);
@@ -1399,17 +1398,14 @@ static void open_settings(void){
  for(unsigned i=depth;i-->1;)if(stack[i].type==T_SETTINGS){if(i+1==depth)return;depth=i+1;enter(top());redraw();return;}
  struct Screen *n=push(T_SETTINGS,"Settings");open_screen(n);
 }
-/* Secret Settings rows: 0 Reorder menus, 1 Auto-update library (v1.5),
- * 2 Show Songs, 3 Folder order, 4 Folder file extension (16.0; Letter Box
- * and Album cover long scan are no settings any more), 5 Rename files,
- * 6 Delete files (v1.9), 7 Conversion (v2.0), 8 Hold START to unlock (v2.2),
- * 9 Delete configuration, 10 Delete library index.
- * p0 = the row asking "Sure?", SECRET_NONE when none; p1 =
- * Show Songs when the screen opened (a change runs Update Library on B). */
+/* Secret Settings rows (27.0, six): Folder file extension, Reorder menus,
+ * Edit files, Conversion, Delete configuration, Delete library index;
+ * secret_id() gives their old ids (4 0 5 7 10 11).
+ * p0 = the row asking "Sure?", SECRET_NONE when none. */
 #define SECRET_NONE 15
 static void secret_activate(struct Screen *s,uint32_t row){
  uint32_t i=secret_id(row);   /* 20.0: the rows' ids as before (3, Folder order, is in Settings now) */
- if(i<10){if(i==0)player_menu_toggle();else if(i==1)player_auto_update_toggle();else if(i==2)player_song_types_next();else if(i==3)player_folder_order_next();else if(i==4)player_folder_ext_toggle();else if(i==7)player_conversion_toggle();else if(i==8)player_hold_unlock_toggle();else if(i==9)player_home_hold_toggle();else player_file_ops_toggle(i==5?1u:2u);
+ if(i<10){if(i==0)player_menu_toggle();else if(i==4)player_folder_ext_toggle();else if(i==7)player_conversion_toggle();else player_file_ops_toggle();
   invalidate_rows();cache_page(s);row_dirty|=1u<<(s->sel-s->top);}
  else if(s->p0!=row){s->p0=row;invalidate_rows();cache_page(s);row_dirty|=1u<<(s->sel-s->top);}
  else{
@@ -1600,8 +1596,6 @@ static void secret_action_input(struct Screen *s,const struct InputFrame *in){
   input_consume(KEY_A|KEY_B);
   /* B on "Sure?" only takes the question back; the screen stays. */
   if(s->p0!=SECRET_NONE){unsigned prior=s->p0;s->p0=SECRET_NONE;invalidate_rows();cache_page(s);if(prior>=s->top)row_dirty|=1u<<(prior-s->top);}
-  /* v1.8: a new Show Songs choice rebuilds the library now (music is off). */
-  else if(player_song_types()!=s->p1){run_update();if(top()->type==T_SECRET)depth--;}
   else if(depth>1)pop();
  }else if(in->tap&KEY_A)secret_activate(s,s->sel);
 }
@@ -1618,9 +1612,9 @@ void ui_init(void){
  {volatile uint32_t zero=0;dma_words(BOX_TILES,&zero,512,1);}
  OBJ_PALETTE[1]=C_BOX;OBJ_PALETTE[2]=C_WHITE;REG_BLDCNT=0x2400;box_alpha(16);
  gfx_init();depth=0;push(T_HOME,0);enter(top());}   /* v1.7: mode 4 */
-/* v1.5: Secret Settings > Auto-update library: Update Library at every start
- * (the card must be readable; the library screens show the result). */
-void ui_boot(void){if(player_auto_update()&&!player_fatal())run_update();else redraw();}
+/* 27.0: Update Library once at start when a saved Show Songs (gone) was not
+ * MP3 + GAC, so the library lists every song again (Auto-update library, v1.5, is gone). */
+void ui_boot(void){if(player_types_reset()&&!player_fatal())run_update();else redraw();}
 static void writer_screen_frame(struct Screen *s,const struct InputFrame *in){
  if(s->type==T_SEARCH&&(in->pressed&KEY_B))add_b_empty=!writer_text()[0];   /* 11.0: B pressed with nothing typed */
  unsigned f=writer_frame(in->held);
@@ -1848,7 +1842,7 @@ static void ui_frame_body(const struct InputFrame *in){
   else if(in->tap&KEY_RIGHT){if(s->p0+1<ABOUT_PAGES){s->p0++;full_dirty=1;}}   /* no wrap: Secret Settings stays 7 pages away */
   else if(in->tap&KEY_LEFT){if(s->p0){s->p0--;full_dirty=1;}}
   else if((in->tap&KEY_A)&&s->p0==ABOUT_PAGES-1){   /* v1.8: the music stops first */
-   player_pause();struct Screen *n=push(T_SECRET,"Secret Settings");n->p0=SECRET_NONE;n->p1=player_song_types();enter(n);}
+   player_pause();struct Screen *n=push(T_SECRET,"Secret Settings");n->p0=SECRET_NONE;n->p1=0;enter(n);}
  }else if(s->type==T_INFO){
   if(in->tap&KEY_B)pop();
  }else{

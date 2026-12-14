@@ -2,7 +2,7 @@
 
 Made by halimj, (C) 2026. halimj.itch.io.
 
-gbamp3 26.0: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
+gbamp3 27.0: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
 
 Put MP3 files, .gac caches and folders beneath /gbamp3 on the SD card. MP3 needs no conversion. GAC caches are prepared on a PC with the supplied converter (see CACHE.md). The GBA changes song files only when you ask it to (Rename, Delete or Convert, all Off unless switched on in Secret Settings); otherwise it writes only its own library, playlist and settings files in its folder /gbamp3/GBAMP3.SYS (visible on a PC; Folders and Update Library leave it out). No demo music is embedded.
 
@@ -35,13 +35,13 @@ It is highly recommended to read the rest of this PDF: it explains every screen,
 - Up / Down: move the selection (hold to repeat). A fresh press wraps: Up on the first entry goes to the last (on Home: from Now Playing to Songs), Down on the last goes to the first. Holding Up / Down stops at the ends.
 - A: open the selected entry, or play the selected song. A acts when released. (18.0: Now Playing shows the song at once and the music starts a moment later.) A on the song with the play mark (the one that is playing or paused) opens Now Playing and continues it instead of starting it again.
 - B: back one screen. B on Home does nothing. B from Now Playing into the list the music plays from selects the playing song (14.0).
-- B held 1 s (18.0): straight to Home from any screen, the screens in between closed (Secret Settings > Hold B for Home, On by default). Not while typing (Search, a name) or while the buttons are locked.
+- B held 1 s (18.0): straight to Home from any screen, the screens in between closed (27.0: always; before, a Secret Settings switch). Not while typing (Search, a name) or while the buttons are locked.
 - Presses made while the player is busy for 1 s or more (a big folder's tags read, many songs added to a playlist) are dropped instead of acting late (18.0); B still counts. B held while a folder is being read stops the reading: the folder shows empty and B goes back.
 - No screen twice (18.0): going to Now Playing, to the list R opens (also from Now Playing and the Queue's "Next from") or to the Queue while that screen is already open further back goes back to it, closing the screens above it, instead of opening it again. Going round R, A on the playing song, R ... no longer piles up screens: B then goes back as usual (before 18.0, after 8 rounds 10 B presses to Home, now 3).
 - R (a short press, 17.0: from every list and from Now Playing): where the music goes on. While Play Next or queued songs wait, or one of them plays, R opens the Queue screen on the playing song (see Queue below). Otherwise R opens the list the music plays from (an album, an artist's or genre's songs, a folder, a playlist, all Songs, search results) as a new screen with the playing song selected, in the middle of the list (as near as the ends allow); in that list itself R only selects the song again. B goes back to where R was pressed. Before 17.0 a song list only selected the song when it was in that list. Music started from a title-word search: R opens its results as a list, "Search results" (the same songs in the same order; the music does not keep the typed words, so it is not the Search screen). A large folder is read first, as when it is opened from Folders (2000 songs about 2 s). When there is nothing to open, a message at the bottom says why for 1.5 s and nothing else changes: Nothing playing, Not in a list (a song played on its own from Song Options, a playlist deleted since, or library songs and search results after an Update Library). In Search and while naming, R types as before; in Secret Settings and the Yes / No questions R does nothing.
 - START: Song Options for the song under the cursor, in any song list (Songs, an album, a genre, a folder, a playlist, search results); in Now Playing, for the song that is playing. On the playlist list START opens Playlist Options; on Artists, Albums, Genres (and an artist's albums) it opens the options of that artist, album or genre; on a folder in Folders, Folder Options. START does nothing on other screens.
 - SELECT: Settings, from any screen except Search and naming a playlist (there SELECT types).
-- L+R together: lock. The screen goes black, music keeps playing and every button is ignored until START is held 1 s (pressed once with Secret Settings' Hold START to unlock Off), which returns to the same screen; that START press does nothing else, and buttons stay inactive until all are released. Lock is not available while typing in Search or a name.
+- L+R together: lock. The screen goes black, music keeps playing and every button is ignored until START is held 1 s (27.0: always; before, a Secret Settings switch allowed a single press), which returns to the same screen; that START press does nothing else, and buttons stay inactive until all are released. Lock is not available while typing in Search or a name.
 - Locked with no music playing (paused or stopped), the GBA sleeps: it uses almost no power until START wakes and unlocks it. While music plays, the GBA rests between audio chunks to save power.
 - Playback continues while you browse: leaving a folder, going back to Home or opening another playlist does not stop the music.
 - With Secret Settings' Reorder menus switch On, hold A and press Up / Down to exchange adjacent rows on Home, Settings, Song Options and Playlist Options. Each of those four orders is remembered independently; Off (the default) disables only those four menus. Playlist and playlist-song A+Up/Down movement always works, even with the switch Off.
@@ -99,7 +99,7 @@ Songs, Artists, Albums, Genres, an artist's or album's list, Folders, playlists 
 - Song Info: Title, Artist, Album, Genre, Filename, Format (for MP3 with the bitrate, e.g. MP3, 320 kbps, or MP3, VBR), Sample Rate, Stereo/Mono.
 - Add to Playlist lists your playlists and + New Playlist, which creates a playlist and adds the song in one step. Opened from a song in a playlist, that playlist is left out.
 - Add List to Playlist (17.0; right below Add to Playlist, it moves with it with Reorder menus On): every song of the list Song Options was opened from, in the list's order, to a playlist or a new one (an album's, artist's or genre's songs, a folder's own songs without its subfolders, a playlist, Songs, search results). On the Queue screen: the Queue's songs above "Next from" (those that played, the playing one, and the Play Next and queued songs). A progress line shows while they are added, B stops it. From a playlist, that playlist is left out. Not offered from Now Playing (no list there: R opens it).
-- Rename (Secret Settings > Rename files On): type a new file name; the extension (.mp3 / .gac) stays. Delete (Delete files On): asks for confirmation, No first. See File operations below.
+- Rename (Secret Settings > Edit files On): type a new file name; the extension (.mp3 / .gac) stays. Delete (Edit files On): asks for confirmation, No first. See File operations below.
 - Convert to GAC / Convert to MP3 (Secret Settings > Conversion MP3>GAC / GAC>MP3), after Song Info, for a song of that type. See Conversion below.
 
 ## Album, artist, genre and folder options
@@ -109,7 +109,7 @@ Songs, Artists, Albums, Genres, an artist's or album's list, Folders, playlists 
 - Play Next: puts all its songs (up to 32 waiting songs in total) after the current song, in their order. Add to Queue: puts them after every song still to come, in their order. With nothing playing either plays them.
 - Add to Playlist: adds all its songs to a playlist or a new one; a progress line shows while they are added, B stops it.
 - Info: name, number of songs, total length, and the number of albums (artist, genre) or the folder path.
-- Rename (Rename files On): folders rename the folder; albums, artists and genres write the new name into the tags of all their songs (see File operations). Delete (Delete files On) deletes all their song files.
+- Rename (Edit files On): folders rename the folder; albums, artists and genres write the new name into the tags of all their songs (see File operations). Delete (Edit files On) deletes all their song files.
 - Convert to GAC / MP3 (Conversion On), after Info: converts all their songs of that type; a folder includes its subfolders. See Conversion below.
 
 ## Playlists
@@ -159,15 +159,11 @@ Songs, Artists, Albums, Genres, an artist's or album's list, Folders, playlists 
 ## Secret Settings and deletion
 
 - Opening Secret Settings (About page 8, A) stops the music; press A in Now Playing to continue afterwards.
-- Reorder menus (A+DPAD): Off / On. A toggles it; default Off. The four independent orders are stored with configuration. Playlist/song swapping does not depend on this switch.
-- Auto-update library: Off / On. A toggles it; default Off. When On, Update Library runs by itself at every start (the screen shows Updating library..., then Home). Stored with configuration.
-- Show Songs: MP3 + GAC (default), only MP3 or only GAC; A changes it. Folders and the library (Songs, Artists, Albums, Genres, Search) then list only those files. When you leave Secret Settings with B after changing it, Update Library runs at once. Playlists keep all their songs.
+- 27.0: six rows, in this order. Auto-update library, Show Songs, Hold START to unlock and Hold B for Home are no settings any more: every song (MP3 and GAC) is listed, Update Library runs only when chosen, START is held 1 s to unlock and B held 1 s goes Home. On the first start of 27.0, a card saved with only MP3 or only GAC runs Update Library once, so every song is listed again; a card with only Rename files or only Delete files On gets Edit files On.
 - Folder file extension: On (default) / Off; A changes it. Off: Folders shows song names without .mp3 / .gac (the other lists never show them).
-- Rename files: Off (default) / On. On adds Rename to Song Options and to album, artist, genre and folder options.
-- Delete files: Off (default) / On. On adds Delete to Song Options and to album, artist, genre and folder options.
+- Reorder menus (A+DPAD): Off / On. A toggles it; default Off. The four independent orders are stored with configuration. Playlist/song swapping does not depend on this switch.
+- Edit files: Off (default) / On. On adds Rename and Delete to Song Options and to album, artist, genre and folder options (27.0: one switch; before, Rename files and Delete files).
 - Conversion: Off (default) / MP3>GAC / GAC>MP3; A changes it. MP3>GAC adds Convert to GAC, GAC>MP3 adds Convert to MP3, wherever there is a song to convert: Song Options, album, artist, genre, folder and playlist options, and Settings > Convert all.
-- Hold START to unlock: On (default) / Off. On: START unlocks only when held 1 s (the screen stays black until then); a shorter press does nothing (a sleeping GBA sleeps again). Off: one START press unlocks.
-- Hold B for Home (18.0): On (default) / Off. On: B held 1 s goes to Home from any screen (not while typing or locked). Off: B only goes back one screen, however long it is held.
 - Delete configuration: first A replaces that row with Sure?; a second A executes. B, moving away, or A+B cancels the question and stays in Secret Settings. This removes only /gbamp3/GBAMP3.SYS/STATE0.DAT, STATE1.DAT, QUEUE0.DAT and QUEUE1.DAT. The current song and Play Next are discarded; settings and menu orders reset to defaults. Playlist and music files remain.
 - Delete library index: the same confirmation and cancellation rules. This removes only /gbamp3/GBAMP3.SYS/LIB0.IDX, LIB1.IDX, QUEUE0.DAT and QUEUE1.DAT. The current song and Play Next are discarded; unrelated settings and menu orders are saved. After restarting, use Update Library to restore library browsing. Folder browsing and playlists remain available.
 - On success, the app says `Deletion succeeded. Restart system now.` No button works until you physically restart. A failure or partial removal instead says `Deletion failed. Restart system now.` and also locks the app; it never claims success. Missing files count as already absent. On a partial failure an older surviving slot may load after restart: inspect the card before retrying. The GBAMP3.SYS folder, music, GAC, playlist and unlisted files are never deletion targets.
@@ -181,7 +177,7 @@ Songs, Artists, Albums, Genres, an artist's or album's list, Folders, playlists 
 - MP3 > GAC: a GAC v4 cache at 32768 Hz (stereo layout) with the song's tags and cover, about 9 times as long as the song (a 4-minute song: about 36 minutes).
 - GAC > MP3: an MP3 at 32000 Hz, 128 kbps joint stereo, with an ID3v2.4 tag (title, artist, album, album artist, genre, track, disc) and the cover, about 10 times as long as the song (a 4-minute song: about 41 minutes). Encoder: shine (LGPL 2.0).
 
-## File operations (Rename / Delete files On)
+## File operations (Edit files On)
 
 - Renaming or deleting stops the music and forgets the current song (Play Next stays), then runs Update Library.
 - Rename: names must not be empty, repeat a name in the same folder, or contain \ / : * ? " < > |. A renamed song or folder keeps its place in every playlist and in Play Next.

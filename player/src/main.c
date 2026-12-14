@@ -476,11 +476,11 @@ unsigned player_search_field(void){return app.search_field;}
 void player_set_search_field(unsigned f){app.search_field=(uint8_t)(f&3u);state_dirty=1;}
 const struct MenuOrder *player_menus(void){return &app.menus;}
 void player_menu_toggle(void){app.menus.enabled^=MENU_ORDER_ON;state_dirty=1;}
-unsigned player_auto_update(void){return app.auto_update;}
-/* v1.8 Secret Settings. Show Songs takes effect in Folders at once and in
- * the library with the next Update Library (Secret Settings runs it). */
-unsigned player_song_types(void){return app.song_types;}
-void player_song_types_next(void){app.song_types=(uint8_t)((app.song_types+1)%3);folder_song_mask=app.song_types==1?1u:app.song_types==2?2u:3u;folder_sort_epoch++;state_dirty=1;}
+unsigned player_auto_update(void){return 0;}   /* 27.0: Auto-update library is gone */
+/* 27.0: Show Songs (v1.8) is gone: MP3 and GAC are always listed. A card
+ * saved with only MP3 or only GAC gets Update Library once at the next start. */
+static unsigned types_reset;
+unsigned player_types_reset(void){return types_reset;}
 unsigned player_new_playlist_top(void){return app.new_playlist_top&1u;}
 void player_set_new_playlist_top(unsigned top){app.new_playlist_top=(uint8_t)((app.new_playlist_top&~1u)|(top!=0));state_dirty=1;}
 /* 11.0: "+ Add Songs" on top of every playlist (bit 2 of new_playlist_top). */
@@ -497,14 +497,12 @@ unsigned player_file_ops(void){return (app.flags>>1)&3;}
 unsigned player_conversion(void){return (app.flags>>5)&3;}
 void player_conversion_toggle(void){unsigned m=(player_conversion()+1)%3;app.flags=(uint8_t)((app.flags&~0x60u)|(m<<5));state_dirty=1;}
 unsigned player_ticks(void){return ticks();}
-void player_file_ops_toggle(unsigned bit){app.flags^=(uint8_t)(bit<<1);state_dirty=1;}
-/* v2.2 Secret Settings > Hold START to unlock, On by default: bit 1 of
- * new_playlist_top set = Off (one short START unlocks). */
-unsigned player_hold_unlock(void){return !(app.new_playlist_top&2u);}
-/* 18.0 Secret Settings > Hold B for Home: flags bit 0 set = Off (clear, the default: On). */
-unsigned player_home_hold(void){return !(app.flags&1u);}
-void player_home_hold_toggle(void){app.flags^=1u;state_dirty=1;}
-void player_hold_unlock_toggle(void){app.new_playlist_top^=2u;state_dirty=1;}
+/* 27.0: one switch, Edit files: Rename and Delete together (both bits). */
+void player_file_ops_toggle(void){app.flags=(uint8_t)(player_file_ops()?app.flags&~6u:app.flags|6u);state_dirty=1;}
+/* 27.0: Hold START to unlock (v2.2) and Hold B for Home (18.0) are no
+ * settings any more: always on (their saved bits are cleared on loading). */
+unsigned player_hold_unlock(void){return 1;}
+unsigned player_home_hold(void){return 1;}
 /* 12.0 Album cover long scan: bit 3 the setting, bit 4 how the covers of the
  * index were built; a difference makes the next Update Library rebuild all. */
 /* 16.0: no setting any more: always the long scan (bit 3 is set on loading). */
@@ -706,7 +704,6 @@ int player_resolve(const struct QueueSource *src,uint32_t i,char *out){
  return resolve(src,i,out);
 }
 unsigned player_play_next_free(void){return started&&!ended?QUEUE_OVERLAY-queue_overlay_count():QUEUE_OVERLAY;}
-void player_auto_update_toggle(void){app.auto_update=!app.auto_update;state_dirty=1;}
 unsigned player_song_files(void){return app.song_files;}
 void player_song_files_toggle(void){app.song_files=!app.song_files;state_dirty=1;}
 int player_menu_exchange(unsigned menu,unsigned id_a,unsigned id_b){
@@ -921,7 +918,8 @@ static __attribute__((noinline)) void memory_check(void){
 static FILINFO stat_info;
 static void restore_state(void){
  state_load(&app);
- folder_song_mask=app.song_types==1?1u:app.song_types==2?2u:3u;   /* v1.8 Show Songs */
+ if(app.song_types){app.song_types=0;types_reset=1;state_dirty=1;}   /* 27.0: Show Songs gone */
+ folder_song_mask=3u;
  folder_tracks=folder_mode();folder_library_track=library_folder_track;   /* 16.0 Folder order (17.0: three) */
  stats.sound_mode=app.stereo?3u:1u;stats.cache_sound_mode=stats.sound_mode;stats.output_mode=player_sound_mono(stats.sound_mode);
  queue_set_mode(app.mode);stats.browser_order=queue_mode;

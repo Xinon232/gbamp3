@@ -52,27 +52,24 @@ const struct MenuOrder *player_menus(void);
 void player_menu_toggle(void);
 /* v1.5 Secret Settings: Update Library automatically at every start. */
 unsigned player_auto_update(void);
-void player_auto_update_toggle(void);
-/* v1.8 Secret Settings: Show Songs 0 MP3 + GAC (default), 1 only MP3, 2 only
- * GAC; "+ New Playlist" at the top of Playlists (else the bottom); the
+/* 27.0: 1 once when a saved Show Songs (v1.8, gone) was not MP3 + GAC;
+ * "+ New Playlist" at the top of Playlists (else the bottom); the
  * letter box of long lists on (default) or off. */
-unsigned player_song_types(void);
-void player_song_types_next(void);
+unsigned player_types_reset(void);
 unsigned player_new_playlist_top(void);
 void player_set_new_playlist_top(unsigned top);
 unsigned player_add_songs_top(void);        /* 11.0: "+ Add Songs" on top of playlists */
 void player_set_add_songs_top(unsigned top);
 unsigned player_letter_box(void);          /* 16.0: always 0 (the setting is gone) */
-/* v1.9 Secret Settings: Rename files (bit 0) / Delete files (bit 1). */
+/* v1.9: Rename (bit 0) / Delete (bit 1); 27.0: one switch, Edit files, sets both. */
 unsigned player_file_ops(void);
-void player_file_ops_toggle(unsigned bit);
+void player_file_ops_toggle(void);
 unsigned player_conversion(void);          /* v2.0: 0 Off, 1 MP3>GAC, 2 GAC>MP3 */
 void player_conversion_toggle(void);
-/* v2.2 Secret Settings > Hold START to unlock: 1 On (default), 0 Off:
+/* v2.2 Hold START to unlock (27.0: always 1, no setting):
  * START unlocks only when held 1 s (lock screen and sleep). */
 unsigned player_hold_unlock(void);
-unsigned player_home_hold(void);void player_home_hold_toggle(void);   /* 18.0 Hold B for Home */
-void player_hold_unlock_toggle(void);
+unsigned player_home_hold(void);   /* 27.0: always 1 */
 unsigned player_cover_scan(void);          /* 12.0 Album cover long scan (16.0: always 1) */
 unsigned player_folder_order(void);        /* 17.0 Folder order: 0 Track number, 1 Track (Library), 2 Name */
 void player_folder_order_next(void);
