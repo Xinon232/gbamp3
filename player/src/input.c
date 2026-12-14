@@ -18,7 +18,7 @@ void input_frame(uint16_t held,unsigned elapsed,struct InputFrame *o){
   * still counts as one press and one release in this frame. */
  uint16_t brief=latched&~held&~previous;latched=0;
  uint16_t pressed=(held&~previous)|brief,released=(previous&~held)|brief;
- o->held=held;o->pressed=pressed;o->tap=released&~consumed;o->repeat=0;o->lr_chord=0;o->a_chord=0;
+ o->held=held;o->pressed=pressed;o->tap=released&~consumed;o->repeat=0;o->menu_repeat=0;o->lr_chord=0;o->a_chord=0;
  consumed&=held;
  /* Hold counters advance by the video frames elapsed; thresholds that were
   * stepped over this call still fire once. */
@@ -28,8 +28,10 @@ void input_frame(uint16_t held,unsigned elapsed,struct InputFrame *o){
  if((held&(KEY_L|KEY_R))==(KEY_L|KEY_R)&&(pressed&(KEY_L|KEY_R))){o->lr_chord=1;consumed|=KEY_L|KEY_R;}
  /* UP/DOWN: press plus auto-repeat. */
  for(int b=6;b<=7;b++){uint16_t k=(uint16_t)(1u<<b);
-  if(pressed&k)o->repeat|=k;
-  else if((held&k)&&frames[b]>INPUT_LIST_DELAY&&crossed(before[b],frames[b],INPUT_LIST_DELAY,INPUT_LIST_REPEAT))o->repeat|=k;}
+  if(pressed&k){o->repeat|=k;o->menu_repeat|=k;}
+  else if((held&k)&&frames[b]>INPUT_LIST_DELAY){
+   if(crossed(before[b],frames[b],INPUT_LIST_DELAY,INPUT_LIST_REPEAT))o->repeat|=k;
+   if(crossed(before[b],frames[b],INPUT_LIST_DELAY,INPUT_MENU_REPEAT))o->menu_repeat|=k;}}
  /* v1.5 long-list steps. */
  o->elapsed=(uint16_t)(elapsed>0xffff?0xffff:elapsed);
  for(int j=0;j<2;j++){

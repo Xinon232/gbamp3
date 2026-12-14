@@ -2,7 +2,7 @@
 
 Made by halimj, (C) 2026. halimj.itch.io.
 
-gbamp3 27.0: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
+gbamp3 27.1: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
 
 Put MP3 files, .gac caches and folders beneath /gbamp3 on the SD card. MP3 needs no conversion. GAC caches are prepared on a PC with the supplied converter (see CACHE.md). The GBA changes song files only when you ask it to (Rename, Delete or Convert, all Off unless switched on in Secret Settings); otherwise it writes only its own library, playlist and settings files in its folder /gbamp3/GBAMP3.SYS (visible on a PC; Folders and Update Library leave it out). No demo music is embedded.
 
@@ -32,7 +32,7 @@ It is highly recommended to read the rest of this PDF: it explains every screen,
 
 ## Buttons everywhere
 
-- Up / Down: move the selection (hold to repeat). A fresh press wraps: Up on the first entry goes to the last (on Home: from Now Playing to Songs), Down on the last goes to the first. Holding Up / Down stops at the ends.
+- Up / Down: move the selection (hold to repeat; on Home, Settings and Secret Settings from 0.4 s at 7.5 rows per second, as in the other apps, 27.1). A fresh press wraps: Up on the first entry goes to the last (on Home: from Now Playing to Songs), Down on the last goes to the first. Holding Up / Down stops at the ends.
 - A: open the selected entry, or play the selected song. A acts when released. (18.0: Now Playing shows the song at once and the music starts a moment later.) A on the song with the play mark (the one that is playing or paused) opens Now Playing and continues it instead of starting it again.
 - B: back one screen. B on Home does nothing. B from Now Playing into the list the music plays from selects the playing song (14.0).
 - B held 1 s (18.0): straight to Home from any screen, the screens in between closed (27.0: always; before, a Secret Settings switch). Not while typing (Search, a name) or while the buttons are locked.

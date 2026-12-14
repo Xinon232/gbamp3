@@ -593,7 +593,7 @@ static void draw_info(struct Screen *s){
 #define ABOUT_PAGES 8
 static const char *const about_titles[ABOUT_PAGES]={"About","Controls","License","MP3 decoder","SD card and files","Text and fonts","More credits","Secret Settings"};
 static const char *const about_pages[ABOUT_PAGES][8]={
- {"gbamp3 27.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
+ {"gbamp3 27.1","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
  {"Start: Options   Select: Settings","A: Open / Play   B: Back","L+R: Lock   Start: Unlock","Now Playing: Left / Right","tap: prev / next, hold: seek","Up / Down: Volume Boost level","Playlist: hold A + Up / Down","Search: Start + A B L R Up Down"},
  {"gbamp3 is free software under","the GNU GPL version 3 or later,","with an additional permission","for linking with the Helix MP3","decoder (see NOTICES.md).","Contact: halimj.itch.io","halimj.itch.io","Credits: next pages."},
  {"Helix MP3 decoder","Helix DNA Client technology","included. (c) 1995-2002","RealNetworks, Inc.","All rights reserved.","License: RPSL 1.0","By Jon Recker and Ken Cooke;","Arduino version: Phil Schatzmann"},
@@ -1848,11 +1848,12 @@ static void ui_frame_body(const struct InputFrame *in){
  }else{
   if(s->type==T_QUEUE&&s->p3!=queue_sig()){enter(s);invalidate_rows();full_dirty=1;}   /* 17.0: a song changed */
   uint32_t previous_sel=s->sel;
+  uint16_t ud=(s->type==T_HOME||s->type==T_SETTINGS||s->type==T_SECRET)?in->menu_repeat:in->repeat;   /* 28.0: these menus move as in the other apps */
   if(in->a_chord&&(in->repeat&KEY_UP))reorder(s,-1);
   else if(in->a_chord&&(in->repeat&KEY_DOWN))reorder(s,1);
   else if(long_list(s))long_list_input(s,in);   /* v1.5 */
-  else if(in->repeat&KEY_UP){if(!s->sel&&(in->pressed&KEY_UP))jump_sel(s,s->count-1);else move_sel(s,-1);}
-  else if(in->repeat&KEY_DOWN){if(s->count&&s->sel+1==s->count&&(in->pressed&KEY_DOWN))jump_sel(s,0);else move_sel(s,1);}
+  else if(ud&KEY_UP){if(!s->sel&&(in->pressed&KEY_UP))jump_sel(s,s->count-1);else move_sel(s,-1);}
+  else if(ud&KEY_DOWN){if(s->count&&s->sel+1==s->count&&(in->pressed&KEY_DOWN))jump_sel(s,0);else move_sel(s,1);}
   if(s->type==T_SECRET&&s->sel!=previous_sel&&s->p0!=SECRET_NONE){unsigned prior=s->p0;s->p0=SECRET_NONE;
    invalidate_rows();cache_page(s);if(prior>=s->top)row_dirty|=1u<<(prior-s->top);}
   if(s->type==T_SECRET)secret_action_input(s,in);

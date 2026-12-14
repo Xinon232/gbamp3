@@ -6,6 +6,7 @@ enum {KEY_A=1,KEY_B=2,KEY_SELECT=4,KEY_START=8,KEY_RIGHT=16,KEY_LEFT=32,KEY_UP=6
 #define INPUT_REPEAT 18       /* frames: seek repeat while held (0.3 s) */
 #define INPUT_LIST_DELAY 24   /* frames: UP/DOWN auto-repeat start */
 #define INPUT_LIST_REPEAT 5
+#define INPUT_MENU_REPEAT 8   /* 28.0: Home, Settings, Secret Settings: a row every 8 frames from 0.4 s (as the other apps) */
 /* v1.6 long-list hold schedule (frames at 60 Hz), one speed for every
  * format: what the heaviest MP3 (48 kHz 320 kbps, slow card) keeps up with
  * while the screen shows every step whole. Up/Down: a row every 7 frames
@@ -19,6 +20,7 @@ struct InputFrame {
  uint16_t pressed;   /* went down this frame */
  uint16_t tap;       /* released this frame without being consumed (short press) */
  uint16_t repeat;    /* UP/DOWN press or auto-repeat; LEFT/RIGHT hold-repeat */
+ uint16_t menu_repeat;   /* 28.0: UP/DOWN press or the slower menu auto-repeat (INPUT_MENU_REPEAT) */
  uint8_t lr_chord;   /* L and R became held together this frame (lock) */
  uint8_t a_chord;    /* A is held and UP/DOWN was pressed/repeated (reorder) */
  uint16_t hold_frames[10];
