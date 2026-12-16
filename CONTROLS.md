@@ -2,7 +2,7 @@
 
 Made by halimj, (C) 2026. halimj.itch.io.
 
-gbamp3 27.1: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
+gbamp3 28.0: an iPod-style music player for the Game Boy Advance. MP3 and GAC v4 caches, a music library built on the GBA itself with album covers, playlists, search, one Stereo/Mono setting, an optional Volume Boost, and conversion between MP3 and GAC on the GBA. Hardware testing pending.
 
 Put MP3 files, .gac caches and folders beneath /gbamp3 on the SD card. MP3 needs no conversion. GAC caches are prepared on a PC with the supplied converter (see CACHE.md). The GBA changes song files only when you ask it to (Rename, Delete or Convert, all Off unless switched on in Secret Settings); otherwise it writes only its own library, playlist and settings files in its folder /gbamp3/GBAMP3.SYS (visible on a PC; Folders and Update Library leave it out). No demo music is embedded.
 
@@ -17,7 +17,7 @@ For everyone who wants to start listening right away, here are the basics:
 - Lost the playing song? Press R (anywhere, Now Playing too): the list the music plays from opens on it; B goes back.
 - SELECT opens Settings from almost any screen: Playback Mode (Normal, Repeat All, Repeat One, Shuffle), Update Library, Output (Stereo / Mono), Volume Boost.
 - MP3 plays without conversion and sounds best with Output: Mono. For the best sound, also in stereo, convert your songs to GAC on a PC. Use the converter's 44.151 kHz sample rate (its default since converter 3.5): it is the recommended rate (see Audio).
-- L+R locks the buttons: the screen goes black and the music keeps playing. Hold START for 1 second to unlock.
+- L+R locks the buttons: the screen goes black and the music keeps playing. Hold START for 1 second to unlock. Hold SELECT for 1 second instead to unlock into night mode: menus and text turn dark (light text on black, each colour's lightness inverted with its hue kept; album covers keep their colours). Night mode is saved; unlocking with START turns it off.
 
 It is highly recommended to read the rest of this PDF: it explains every screen, playlists, search, the settings and the converter.
 

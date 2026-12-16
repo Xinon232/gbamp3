@@ -154,7 +154,7 @@ def run(output_dir):
             artifacts[str(path.relative_to(workspace))] = digest(path)
 
         open_gui()
-        require(not app.inputs and app.channels.get() == 2 and app.rate.get() == 32768,
+        require(not app.inputs and app.channels.get() == 2 and app.rate.get() == 44151,
                 'Incorrect fresh-launch defaults')
         require(not app.advanced.winfo_ismapped(), 'Advanced must start collapsed')
         require(all(r.instate(['disabled']) for r in app.scope_radios), 'Folder scope enabled without folders')
