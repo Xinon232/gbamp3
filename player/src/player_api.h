@@ -87,7 +87,8 @@ void player_keys_release(void);
  * follows with the next Update Library. 0 ok, -1 failed. */
 void player_stop_all(void);
 /* v1.9: lock screen with nothing playing: BIOS Stop until START. */
-void player_sleep(void);
+unsigned player_sleep(void);   /* 28.0: the key that woke it (KEY_START / KEY_SELECT), 0: no sleep */
+void player_set_night(unsigned on);   /* 28.0: night mode (saved) */
 int player_rename(const char *old,const char *new_path,unsigned dir);
 int player_delete_file(const char *path);
 /* v1.9.1: set the artist (0), album (1) or genre (2) tag of a song file (see

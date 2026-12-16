@@ -24,6 +24,12 @@ const volatile unsigned short*storage_cover(unsigned key);   /* v1.8: 64x64, in 
 volatile unsigned short *storage_cover_slot(unsigned key);
 void storage_cover_ready(unsigned key);
 int storage_open(const char *path);
+/* 15.0 read-ahead in cart RAM (storage.c): storage_ram_write(1/0) around
+ * writes there (set by diskio.c before storage_init); storage_ra_ok after
+ * the mount; storage_readahead() reads at most 4 KB while audio is full. */
+extern void (*storage_ram_write)(int on);
+extern unsigned storage_ra_ok,storage_ra_reads;
+void storage_readahead(void *scratch,unsigned bytes);   /* scratch: free between decode steps */
 void storage_close(void);   /* v1.9: before renaming or deleting files */
 FIL *storage_file(void);
 int storage_next(unsigned char **data,unsigned *bytes);

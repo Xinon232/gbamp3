@@ -47,24 +47,96 @@ FATFS *storage_fs(void){return &fs;}
 FIL *storage_file(void){return opened?&file:0;}
 unsigned storage_position(void){return base+pos;}
 unsigned storage_size(void){return end;}
+/* 15.0 read-ahead: up to 2 MB of the open song in the flashcart's RAM
+ * (SuperCard SDRAM, Omega PSRAM, EverDrive PSRAM: 0x08800000, 8 MB past
+ * the ROM start, below every cart's register and SD windows: 0x09000000 is
+ * the SuperCard's SD data window). storage_readahead()
+ * fills it in 4 KB steps while the sound buffer is full (or paused) once it
+ * holds less than 256 KB, up to 2 MB: the SD card is read in bursts of a
+ * few seconds with long quiet gaps (~45 s of 44 kHz GAC) instead of every
+ * 0.2 s, so its read noise comes less often. The window is file bytes
+ * [ra_lo,ra_hi) at ring offset (byte & (RA_SIZE-1)); refill() takes what it
+ * holds and reads the rest from the card as before. Carts whose RAM takes
+ * no writes there (checked at mount) read as before. */
+#define RA_SIZE (2u<<20)
+#define RA_LOW (256u<<10)
+#define RA_CHUNK 4096u
+#ifdef __arm__
+#define RA_MEM ((volatile uint16_t*)0x08800000u)
+#define RA_ROM ((volatile uint16_t*)0x08000000u)
+#else
+static uint16_t ra_host[RA_SIZE/2],ra_rom_host[RA_SIZE/2];
+#define RA_MEM ((volatile uint16_t*)ra_host)
+#define RA_ROM ((volatile uint16_t*)ra_rom_host)
+#endif
+void (*storage_ram_write)(int on);
+unsigned storage_ra_ok,storage_ra_reads;
+static unsigned ra_lo,ra_hi,ra_filling;
+static void ra_at(unsigned at){ra_lo=ra_hi=at;ra_filling=0;}
+static void ra_get(unsigned char*d,unsigned at,unsigned n){
+ while(n){unsigned i=at&(RA_SIZE-1),k=RA_SIZE-i;if(k>n)k=n;
+  const volatile unsigned char*s=(const volatile unsigned char*)RA_MEM+i;for(unsigned j=0;j<k;j++)d[j]=s[j];
+  d+=k;at+=k;n-=k;}
+}
+/* Halfword writes only (byte writes do not reach cart RAM); no ring wrap inside. */
+static void ra_put(unsigned at,const unsigned char*s,unsigned n){
+ volatile uint16_t*m=RA_MEM;unsigned i=at&(RA_SIZE-1);
+ storage_ram_write(1);
+ if(i&1){uint16_t v=m[i>>1];m[i>>1]=(uint16_t)((v&0xffu)|(unsigned)*s<<8);s++;i++;n--;}
+ for(;n>=2;n-=2,i+=2,s+=2)m[i>>1]=(uint16_t)(s[0]|(unsigned)s[1]<<8);
+ if(n){uint16_t v=m[i>>1];m[i>>1]=(uint16_t)((v&0xff00u)|*s);}
+ storage_ram_write(0);
+}
+/* Both ends of the window take writes and read them back, and the ROM start
+ * (a mirror of a smaller RAM) is unchanged; everything is restored. */
+static unsigned ra_check(void){
+ if(!storage_ram_write)return 0;
+ volatile uint16_t*m=RA_MEM,*rom=RA_ROM;const unsigned last=RA_SIZE/2-1;
+ uint16_t a=m[0],b=m[last],r0=rom[0],r1=rom[last];
+ storage_ram_write(1);m[0]=(uint16_t)(a^0xa55au);m[last]=(uint16_t)(b^0x5aa5u);storage_ram_write(0);
+ (void)rom[1];
+ unsigned ok=m[0]==(uint16_t)(a^0xa55au)&&m[last]==(uint16_t)(b^0x5aa5u)&&rom[0]==r0&&rom[last]==r1;
+ storage_ram_write(1);m[0]=a;m[last]=b;if(rom[0]!=r0)rom[0]=r0;if(rom[last]!=r1)rom[last]=r1;storage_ram_write(0);
+ return ok;
+}
 static int refill(unsigned needed){
  if(error)return error;
  if(valid-pos>=needed)return 1;
  unsigned left=valid-pos;memmove(buffer,buffer+pos,left);base+=pos;pos=0;valid=left;
  unsigned n=sizeof(buffer)-8-left;if(n>end-base-left)n=end-base-left;
- if(n){UINT got=0;FRESULT r=f_read(&file,buffer+left,n,&got);if(r!=FR_OK||got!=n)return error=-1;valid+=got;}
+ unsigned at=base+valid;
+ if(n&&at>=ra_lo&&at<ra_hi){unsigned k=ra_hi-at;if(k>n)k=n;ra_get(buffer+valid,at,k);valid+=k;at+=k;n-=k;ra_lo=at;storage_ra_reads++;}
+ if(n){
+  if(f_tell(&file)!=at&&(f_lseek(&file,at)!=FR_OK||f_tell(&file)!=at))return error=-1;
+  UINT got=0;FRESULT r=f_read(&file,buffer+valid,n,&got);if(r!=FR_OK||got!=n)return error=-1;valid+=got;ra_at(at+n);
+ }
  memset(buffer+valid,0,8);return valid>=needed?1:0;
+}
+void storage_readahead(void *scratch,unsigned bytes){
+ if(!storage_ra_ok||!opened||error||ra_hi>=end)return;
+ unsigned fill=ra_hi-ra_lo;
+ if(!ra_filling){if(fill>RA_LOW)return;ra_filling=1;}
+ if(f_tell(&file)!=ra_hi){ra_filling=0;return;}   /* moved by a seek: refill() anchors it again */
+ unsigned i=ra_hi&(RA_SIZE-1),k=RA_CHUNK-(ra_hi&511u);
+ if(k>RA_SIZE-fill)k=RA_SIZE-fill;
+ if(k>end-ra_hi)k=end-ra_hi;
+ if(k>RA_SIZE-i)k=RA_SIZE-i;
+ while(k){unsigned n=k<bytes?k:bytes;UINT got=0;
+  if(f_read(&file,scratch,n,&got)!=FR_OK||got!=n){error=-1;return;}
+  ra_put(ra_hi,(const unsigned char*)scratch,n);ra_hi+=n;k-=n;}
+ if(ra_hi-ra_lo>=RA_SIZE||ra_hi>=end)ra_filling=0;
 }
 int storage_init(void){
  cover_valid[0]=cover_valid[1]=0;
  if(opened)f_close(&file);
- opened=0;error=0;reset_index(&indexes[0],0);reset_index(&indexes[1],0);next_slot=0;
+ opened=0;error=0;reset_index(&indexes[0],0);reset_index(&indexes[1],0);next_slot=0;ra_at(0);
  f_mount(0,"0:",0);
  if(f_mount(&fs,"0:",1)!=FR_OK)return -2;
+ storage_ra_ok=ra_check();   /* after the mount: the cart is known */
  return 0;
 }
 /* Before files are renamed, deleted or rewritten: seek tables are checked again. */
-void storage_close(void){if(opened){f_close(&file);opened=0;}indexes[0].checked=indexes[1].checked=0;}
+void storage_close(void){ra_at(0);if(opened){f_close(&file);opened=0;}indexes[0].checked=indexes[1].checked=0;}
 /* v2.2 fast seek: a cluster link map of the open song (63 fragments), so a
  * seek finds its cluster at once instead of walking the FAT chain from the
  * file start (86 ms deep into a long GAC on 4 KB clusters). Making it walks
@@ -87,7 +159,7 @@ int storage_open(const char *path){
  stream_frame=0;cache_kind=cache_name(path);cache_block=0;
  if(indexes[0].key==key)selected=0;else if(indexes[1].key==key)selected=1;
  else{selected=next_slot;next_slot^=1;reset_index(&indexes[selected],key);}
- end=f_size(&file);base=pos=valid=0;expected_rate=expected_channels=0;
+ end=f_size(&file);base=pos=valid=0;expected_rate=expected_channels=0;ra_at(f_tell(&file));
  if(end<4||end>0x7fffffffu)return error=-3;
  if(cache_kind){
   int r=refill(64);if(r<0)return r;
@@ -121,7 +193,7 @@ int storage_open(const char *path){
   if(buffer[3]==4&&(buffer[5]&16))skip+=10;
   if(skip>end-4)return error=-3;
   if(f_lseek(&file,skip)!=FR_OK||f_tell(&file)!=skip)return error=-1;
-  base=skip;pos=valid=0;
+  base=skip;pos=valid=0;ra_at(skip);
  }
  return 0;
 }
@@ -133,7 +205,7 @@ int storage_at(unsigned offset){
   if(f_lseek(&file,CREATE_LINKMAP)!=FR_OK)file.cltbl=0;
  }
  if(f_lseek(&file,offset)!=FR_OK||f_tell(&file)!=offset)return error=-1;
- base=offset;pos=valid=0;error=0;return 0;
+ base=offset;pos=valid=0;error=0;ra_at(offset);return 0;
 }
 int storage_next(unsigned char **data,unsigned *bytes){
  if(cache_kind)return -3;

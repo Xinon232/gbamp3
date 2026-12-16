@@ -23,9 +23,11 @@ The source is portable Python; the release verification lists what was executed 
 
 ## Choose the rate and layout
 
-Use **32768 samples/second/channel** (the default and the recommended rate). It is the rate of the GBA's sound output, so every sample is played for exactly the same time. **44,150.6 Hz** still plays, but the GBA's 65.536 kHz output holds its samples for unequal times, which adds faint extra tones that grow with pitch (a rough edge on cymbals and "s" sounds; none at 32768 Hz); it also needs about 64% CPU on dense stereo music. The converter remembers the last rate chosen (settings.json in the user's settings folder), also after a new download. The 65.536 kHz rate of earlier versions was removed in v0.9.0. An underrun pauses playback briefly and resumes; the player does not silently reduce the rate.
+Use **44,150.6 Hz** (nominal 44151, the default and the recommended rate since converter 3.5): it keeps more treble. **32768 Hz** still plays and is the rate of the GBA's sound output, so every sample is played for exactly the same time; at 44,150.6 Hz the GBA's 65.536 kHz output holds samples for unequal times, which adds faint extra tones far below the music (about -43 to -50 dB in a quiet test piece). 44,150.6 Hz needs about 64% CPU on dense stereo music. The converter remembers the last rate chosen (settings.json in the user's settings folder); converter 3.5 moves a saved 32768 Hz choice to 44151 once. The 65.536 kHz rate of earlier versions was removed in v0.9.0. An underrun pauses playback briefly and resumes; the player does not silently reduce the rate.
 
 44,150.6 Hz uses the 65.536 kHz GBA output-stage setting (8-bit PWM); 32768 Hz uses 9-bit PWM, but DirectSound stereo delivers 8-bit samples to each side either way. The 44,150.6 Hz stream uses a fixed 380-cycle timer, actually 44150.568421 samples/second; the file stores nominal 44151, an approximately 10-ppm slower playback difference. Higher numeric rate does not restore frequencies missing from the original MP3.
+
+Quiet songs are raised before encoding (converter 3.5). The GBA receives 8-bit samples, so a quiet song uses only a few of the 256 steps and its hiss is close to the music. The converter measures each song's peak first and raises it to -1 dBFS, at most +24 dB; a song already within 1 dB of that (most mastered music) is encoded unchanged. A 20-second test at -24 dBFS went from 23 to 44 dB music-to-hiss in the emulator. `--no-normalize` keeps every song's loudness.
 
 **Mono** (checkbox, or `--mono`) stores one mid channel: files are about 30% smaller than stereo GAC and play mono in both sound modes. Stereo files can still be played in Mono on the GBA; that plays their mid channel and skips side decoding.
 
@@ -38,18 +40,18 @@ Several songs are converted at the same time (converter 3.3): one per processor 
 ## Command line
 
 ```sh
-# Default 32768 Hz, next to the original; an existing SONG.gac is skipped.
+# Default 44151 Hz (recommended), next to the original; an existing SONG.gac is skipped.
 python3 tools/gbacache.py SONG.mp3
 
 # Multiple inputs or a folder (its MP3s only); separate destination.
-python3 tools/gbacache.py ALBUM -o converted-32k
+python3 tools/gbacache.py ALBUM -o converted
 
 # A folder and all subfolders, .gac next to each MP3, deleting each MP3
 # after its GAC is verified (--overwrite also replaces existing .gac files).
 python3 tools/gbacache.py MUSIC -r --replace
 
-# 44,150.6 Hz hardware rate (nominal integer 44151 in file); not recommended: see above.
-python3 tools/gbacache.py SONG.mp3 --rate 44151 -o converted-44k
+# 32768 Hz, the GBA's own output rate (less treble, see above).
+python3 tools/gbacache.py SONG.mp3 --rate 32768 -o converted-32k
 
 # Mono layout, about 30% smaller.
 python3 tools/gbacache.py SONG.mp3 --mono -o converted-mono

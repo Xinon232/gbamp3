@@ -50,10 +50,29 @@ static volatile uint16_t *hidden(void){return (REG_DISPCNT&0x10)?VRAM:PAGE1;}
 static unsigned disp_value(unsigned page){
  unsigned v=DISP_M4|(page?0x10u:0u);v=screen_on?v:v&~0x400u;return blanked?v|0x80u:v;
 }
+/* 28.0 night mode: light and dark swap in the interface colours, the hue
+ * stays (white turns black, black text light grey, the light-blue bar dark
+ * blue, grey stays readable), a little dimmed. The interface entries keep
+ * their day colour (pal_raw), so switching rewrites the palette in place;
+ * album covers have their own entries and keep their colours. */
+static uint16_t pal_raw[GFX_UI_COLORS];
+unsigned gfx_night;
+uint16_t night_rgb(uint16_t c){
+ int r=c&31,g=c>>5&31,b=c>>10&31;
+ int mx=r>g?(r>b?r:b):(g>b?g:b),mn=r<g?(r<b?r:b):(g<b?g:b),s=31-mx-mn;
+ r=(r+s)*7/8;g=(g+s)*7/8;b=(b+s)*7/8;
+ return (uint16_t)(r|g<<5|b<<10);
+}
+static uint16_t shown_rgb(uint16_t rgb){return gfx_night?night_rgb(rgb):rgb;}
+void gfx_set_night(unsigned on){
+ gfx_night=on!=0;
+ for(unsigned i=1;i<pal_n;i++)BG_PALETTE[i]=shown_rgb(pal_raw[i]);
+}
+uint16_t gfx_night_rgb(uint16_t rgb){return shown_rgb(rgb);}
 uint16_t gfx_pixel(uint16_t rgb){
- for(unsigned i=1;i<pal_n;i++)if(BG_PALETTE[i]==rgb)return (uint16_t)i;
+ for(unsigned i=1;i<pal_n;i++)if(pal_raw[i]==rgb)return (uint16_t)i;
  if(pal_n>=GFX_UI_COLORS)return 1;
- BG_PALETTE[pal_n]=rgb;return (uint16_t)pal_n++;
+ pal_raw[pal_n]=rgb;BG_PALETTE[pal_n]=shown_rgb(rgb);return (uint16_t)pal_n++;
 }
 void gfx_mark(int y0,int y1){if(y0<dy0)dy0=y0;if(y1>dy1)dy1=y1;}
 volatile uint16_t *gfx_line(int y){return hidden()+y*120;}

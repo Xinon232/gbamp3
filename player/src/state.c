@@ -34,7 +34,7 @@ static int read_slot(unsigned i,struct Wire *out){
  const struct Wire1 *old=(const struct Wire1 *)out;
  if(memcmp(old->magic,"GBAST001",8)||old->checksum!=fnv(old,sizeof(*old)-4))return 0;
  memcpy(out->magic,"GBAST003",8);
- out->s.boost_on=out->s.boost_level=0;out->s.auto_update=out->s.song_files=0;
+ out->s.boost_on=out->s.boost_level=0;out->s.night=out->s.song_files=0;
  menu_order_reset(&out->s.menus);
  return 1;
 }
@@ -47,7 +47,7 @@ int state_load(struct AppState *s){
  s->last_song[STORAGE_PATH-1]=0;s->queue.text[STORAGE_PATH-1]=0;
  if(s->mode>=MODE_COUNT)s->mode=MODE_NORMAL;if(s->search_field>3)s->search_field=0;
  if(s->boost_on>1||s->boost_level>3){s->boost_on=0;s->boost_level=0;}
- s->auto_update=0;   /* 27.0: Auto-update library is gone */
+ if(s->night!=STATE_NIGHT_ON)s->night=0;   /* 27.0: Auto-update library is gone; 28.0: the byte holds night mode */
  if(s->song_files>1)s->song_files=0;
  if(s->song_types>2)s->song_types=0;if(((s->flags>>5)&3)==3)s->flags&=(uint8_t)~0x60u;
  /* 27.0: Hold B for Home and Hold START to unlock always on; Rename / Delete files one switch (either on: both on) */

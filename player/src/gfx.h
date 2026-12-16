@@ -45,3 +45,7 @@ void gfx_screen(unsigned on);
 __attribute__((long_call)) void gfx_flip_irq(void);
 /* v2.1: a cover record (cover.h) on the hidden page at (x, y), x even. */
 void gfx_cover(int x, int y, const volatile uint16_t *rec);
+/* 28.0 night mode: the interface colours swapped light / dark (in place) */
+extern unsigned gfx_night;
+void gfx_set_night(unsigned on);
+uint16_t gfx_night_rgb(uint16_t rgb);   /* rgb as shown now (for sprite colours) */

@@ -593,7 +593,7 @@ static void draw_info(struct Screen *s){
 #define ABOUT_PAGES 8
 static const char *const about_titles[ABOUT_PAGES]={"About","Controls","License","MP3 decoder","SD card and files","Text and fonts","More credits","Secret Settings"};
 static const char *const about_pages[ABOUT_PAGES][8]={
- {"gbamp3 27.1","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
+ {"gbamp3 28.0","(c) 2026 halimj","","GPL-3.0-or-later with","Helix linking permission","No warranty.","Source:","github.com/Xinon232/gbamp3"},
  {"Start: Options   Select: Settings","A: Open / Play   B: Back","L+R: Lock   Start: Unlock","Now Playing: Left / Right","tap: prev / next, hold: seek","Up / Down: Volume Boost level","Playlist: hold A + Up / Down","Search: Start + A B L R Up Down"},
  {"gbamp3 is free software under","the GNU GPL version 3 or later,","with an additional permission","for linking with the Helix MP3","decoder (see NOTICES.md).","Contact: halimj.itch.io","halimj.itch.io","Credits: next pages."},
  {"Helix MP3 decoder","Helix DNA Client technology","included. (c) 1995-2002","RealNetworks, Inc.","All rights reserved.","License: RPSL 1.0","By Jon Recker and Ken Cooke;","Arduino version: Phil Schatzmann"},
@@ -1815,8 +1815,11 @@ static void ui_frame_body(const struct InputFrame *in){
   /* v1.9 Sleep: locked with nothing playing (or the music has ended):
    * the GBA stops until START, which also unlocks (Hold START to unlock:
    * player_sleep returns once START has been held 1 s). */
-  if(!player_is_playing()){player_sleep();input_consume(KEY_START);lock(0);return;}
-  if(player_hold_unlock()?in->hold_frames[3]>=UNLOCK_HOLD:(in->tap&KEY_START)!=0)lock(0);return;}
+  /* 28.0: SELECT held instead of START: night mode (START: day mode) */
+  if(!player_is_playing()){unsigned k=player_sleep();if(k)player_set_night(k==KEY_SELECT);input_consume(KEY_START|KEY_SELECT);lock(0);return;}
+  if(in->hold_frames[3]>=UNLOCK_HOLD){player_set_night(0);lock(0);}
+  else if(in->hold_frames[2]>=UNLOCK_HOLD){player_set_night(1);input_consume(KEY_SELECT);lock(0);}
+  return;}
  if(in->lr_chord&&!writer){lock(1);return;}
  box_fade_step(in->elapsed);   /* v1.6 */
  if(full_dirty==2){if(message_frames)return;full_dirty=1;}

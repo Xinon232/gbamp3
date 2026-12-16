@@ -89,7 +89,7 @@ class ConverterGUI:
                                         [(False, "Don't include subfolders"), (True, 'Include subfolders')])
         self.rates = ttk.LabelFrame(panel, text='Sample rate', padding=6)
         self.rates.grid(row=4, column=0, sticky='ew', pady=8)
-        self.rate_radios = self._radios(self.rates, self.rate, [(32768, '32.768 kHz (recommended)'), (44151, '44.151 kHz')])
+        self.rate_radios = self._radios(self.rates, self.rate, [(44151, '44.151 kHz (recommended)'), (32768, '32.768 kHz')])
         output = ttk.Frame(panel)
         output.grid(row=5, column=0, sticky='ew')
         self.output_radios = self._radios(output, self.output_mode, [('replace', ''), ('beside', ''), ('folder', '')])

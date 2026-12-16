@@ -40,8 +40,9 @@
 static unsigned le32p(const unsigned char *p){return (unsigned)p[0]|(unsigned)p[1]<<8|(unsigned)p[2]<<16|(unsigned)p[3]<<24;}
 volatile struct PlayerStats stats;
 /* Helix allocates 23848 bytes (8-byte rounded); the converter's MP3 decoder
- * uses the same arena. 24 KB since v2.2 (32 KB before). */
-static unsigned char arena[24576] __attribute__((aligned(8)));
+ * uses the same arena. 24 KB since v2.2 (32 KB before); 24320 since 14.x
+ * (the EZ-Flash Omega DE B check needed 28 bytes of EWRAM). */
+static unsigned char arena[24320] __attribute__((aligned(8)));
 static unsigned arena_used;
 static short pcm[2304] __attribute__((aligned(4)));
 static int8_t ringL[RING] __attribute__((aligned(4))),ringR[RING] __attribute__((aligned(4)));
@@ -666,30 +667,38 @@ void player_keys_release(void){
  R16(0x4000102)=0;R16(0x4000200)=(uint16_t)(R16(0x4000200)&~8u);R16(0x4000202)=8;conv_keys=0;
  R16(0x4000208)=1;
 }
-void player_sleep(void){
- if(!stats.paused||stats.fatal)return;
+/* 28.0 night mode (saved in the state's former Auto-update byte) */
+void player_set_night(unsigned on){
+ on=on!=0;gfx_set_night(on);
+ if(on!=(app.night==STATE_NIGHT_ON)){app.night=(uint8_t)(on?STATE_NIGHT_ON:0);state_dirty=1;}
+}
+unsigned player_sleep(void){
+ unsigned wake=8;   /* START; 4: SELECT */
+ if(!stats.paused||stats.fatal)return 0;
  R16(0x4000208)=0;
  unsigned ie=R16(0x4000200),disp=R16(0x4000000),snd=R16(0x4000084);uint32_t handler=R32(0x3007ffc);
  R16(0x4000000)=(uint16_t)(disp|0x80);R16(0x4000084)=0;           /* display blank, sound circuit off */
- R32(0x3007ffc)=(uint32_t)(uintptr_t)key_irq;R16(0x4000132)=0x4008;  /* keypad interrupt: START */
+ R32(0x3007ffc)=(uint32_t)(uintptr_t)key_irq;R16(0x4000132)=0x400c;  /* keypad interrupt: START or SELECT (28.0: night mode) */
  R16(0x4000202)=0xffff;R16(0x4000200)=0x1000;
  for(;;){stats.sleeps++;
   R16(0x4000208)=1;
   /* Stop ends on the START interrupt; anything else (an emulator without
    * Stop returns at once) stops again until START is down. */
-  do{__asm__ volatile("swi 0x030000":::"r0","r1","r2","r3","memory");}while(R16(0x4000130)&8);
+  do{__asm__ volatile("swi 0x030000":::"r0","r1","r2","r3","memory");}while((R16(0x4000130)&12)==12);
+  wake=(R16(0x4000130)&8)?4u:8u;
   /* v2.2 Hold START to unlock: START must stay down for 1 s (60 frames of
    * the cycle timer), the screen still off; released earlier: Stop again. */
   if(!player_hold_unlock())break;
   R16(0x4000208)=0;   /* no keypad interrupts while START is held */
-  unsigned t=ticks();while(!(R16(0x4000130)&8)&&ticks()-t<60u*280896u){}
-  if(!(R16(0x4000130)&8))break;
+  unsigned t=ticks();while(!(R16(0x4000130)&wake)&&ticks()-t<60u*280896u){}
+  if(!(R16(0x4000130)&wake))break;
   R16(0x4000202)=0x1000;
  }
  R16(0x4000208)=0;R16(0x4000132)=0;R16(0x4000202)=0x1000;
  R32(0x3007ffc)=handler;R16(0x4000200)=(uint16_t)ie;R16(0x4000084)=(uint16_t)snd;R16(0x4000000)=(uint16_t)disp;
  R16(0x4000208)=1;
  input_reset((~R16(0x4000130))&1023);   /* START is still held: no stale taps */
+ return wake;
 }
 /* 12.0: while a folder plays, another folder's songs are counted without
  * the queue's listing (reading it again would wait for the next song). */
@@ -918,6 +927,7 @@ static __attribute__((noinline)) void memory_check(void){
 static FILINFO stat_info;
 static void restore_state(void){
  state_load(&app);
+ gfx_set_night(app.night==STATE_NIGHT_ON);   /* 28.0: night mode comes back */
  if(app.song_types){app.song_types=0;types_reset=1;state_dirty=1;}   /* 27.0: Show Songs gone */
  folder_song_mask=3u;
  folder_tracks=folder_mode();folder_library_track=library_folder_track;   /* 16.0 Folder order (17.0: three) */
@@ -963,6 +973,7 @@ int main(void){R16(0x4000208)=0;R16(0x4000204)=0x40c0;R16(0x400010a)=0;R16(0x400
  app.stereo=1;menu_order_reset(&app.menus);
  {unsigned n;uint8_t *z=library_scratch(&n);folder_sort_area(&queue_dir,z+n/2+n/8,n/2-n/8);}   /* 24 KB */
  ui_init();
+ {extern void disk_ram_write(int);storage_ram_write=disk_ram_write;}
  if(storage_init())stats.fatal=200;
  else{
   /* v2.2 exFAT: entry sets in /, /gbamp3 and GBAMP3.SYS torn by a power cut
@@ -1035,6 +1046,9 @@ int main(void){R16(0x4000208)=0;R16(0x4000204)=0x40c0;R16(0x400010a)=0;R16(0x400
    * following one, so a 16-sample refill was skipped (an empty FIFO: a
    * screech). Not while a track's end drains (the sound interrupt may stop
    * itself there, and nothing would end Halt). */
+  /* 15.0: read ahead into cart RAM (storage.c) with the sound buffer full,
+   * or paused, and no frame due: at most 4 KB, then the loop goes on. */
+  if(!elapsed&&!stats.fatal&&!transition_end&&(stats.paused||wr-rd>=FILL))storage_readahead(pcm,sizeof(pcm));   /* pcm: only used inside an MP3 decode step */
   if(!elapsed&&!stats.paused&&!stats.fatal&&wr-rd>=FILL&&!transition_end&&R16(0x4000200)&16){
    unsigned h=ticks();__asm__ volatile("swi 0x020000":::"r0","r1","r2","r3","memory");stats.halt_cycles+=ticks()-h;
   }

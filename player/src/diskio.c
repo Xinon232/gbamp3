@@ -19,15 +19,21 @@ static t_card_info card;
 extern void player_poll_io(void);
 #define WAITCNT (*(volatile uint16_t*)0x04000204)
 DSTATUS disk_status(BYTE d){return d?STA_NOINIT:state;}
+static unsigned cart_kind;   /* 0 not checked, 1 SuperCard, 2 Omega, 3 Omega without card, 4 EverDrive, 5 EverDrive without card */
+/* 15.0 read-ahead (storage.c): writes to the cart RAM past the ROM. SuperCard:
+ * SDRAM writable only while they happen (SD interface stays on). EverDrive:
+ * the configuration's ROM write enable (4) only then. Omega: PSRAM as is. */
+void disk_ram_write(int on){
+ if(cart_kind==1)set_supercard_mode(MAPPED_SDRAM,on!=0,true);
+ else if(cart_kind==4)*(volatile uint16_t*)0x09FC0000u=(uint16_t)(on?7:3);
+}
 /* EZ-Flash Omega and EverDrive GBA support: the cart is checked once per
  * boot. The EverDrive first (its configuration register is where the Omega
  * check writes its lock value; its driver runs from ROM). The Omega driver's
  * RAM code is loaded before its check (its probe needs it); without an Omega
- * the cart overlay gets the SuperCard read code. L+R at boot: SuperCard. */
-static unsigned cart_kind;   /* 0 not checked, 1 SuperCard, 2 Omega, 3 Omega without card, 4 EverDrive, 5 EverDrive without card */
+ * the cart overlay gets the SuperCard read code. */
 static unsigned cart_detect(void){
  if(cart_kind)return cart_kind;
- if(((~*(volatile uint16_t*)0x04000130)&0x300u)==0x300u){cart_use(0);return cart_kind=1;}
  unsigned e=edgba_detect();
  if(e!=EDGBA_NONE)return cart_kind=e==EDGBA_READY?4:5;
  cart_use(1);

@@ -10,6 +10,8 @@
 #define SMALL_ADVANCE 6
 /* Next Unicode scalar; malformed bytes decode as U+FFFD and advance one byte. */
 uint32_t text_next(const char **s);
+#define AR_PUA 0xf000u   /* shaped Arabic: AR_PUA + Ghoulam glyph */
+const char *bidi_prep(const char *s);   /* Arabic shaped and in visual order, else s */
 /* Pixel width of a string in the primary font. */
 unsigned text_width(const char *s);
 /* Draw into the framebuffer (v1.7: mode 4 through gfx.c when active): string starts at screen x, its first

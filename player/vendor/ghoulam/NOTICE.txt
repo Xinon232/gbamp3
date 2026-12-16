@@ -1,0 +1,10 @@
+Ghoulam Regular (c) 2025 Imad AlFil / mloukhiyye, CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Source:
+https://mloukhiyye.itch.io/ghoulam-arabic-pixel-art-font-version-1
+
+ghoulam_data.h is copied unchanged from gbareader (include/ghoulam_data.h,
+made by gbareader's tools/extract_ghoulam.py: the font's contextual forms
+and lam-alef ligatures as 11-pixel monochrome glyphs). gbawiki's
+tools/make_arabic.py turns it into the column format of gbawiki's text
+renderer (app/src/arabic_data.h). This conversion is not endorsed by the
+font's author.

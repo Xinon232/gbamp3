@@ -4,7 +4,7 @@ gbamp3 is a music player for the Game Boy Advance with an iPod-style
 interface. It plays MP3 files directly, or optional PC-prepared `.gac` audio
 caches, from the SD card of a flashcart: SuperCard SD, EZ-Flash Omega (also
 the Definitive Edition; start the ROM from the SD card) or EverDrive GBA. The
-cart is detected at start (hold L+R for the SuperCard driver). Cards can be
+cart is detected at start. Cards can be
 FAT32, FAT16 or exFAT, of every size up to 2 TB.
 
 The GBA builds its own music library (artists, albums, genres, songs, album

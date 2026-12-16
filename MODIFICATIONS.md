@@ -939,9 +939,8 @@ release staging, separate from final-ROM results.
   with gbareader (a port of krikzz's edio-gba SD code, MIT). It runs from
   ROM as Thumb (the game ROM stays mapped while it works); `edgba_state` is
   the only RAM it adds (12 bytes of EWRAM).
-- `diskio.c`: L+R at boot forces the SuperCard (only its code is copied into
-  the cart overlay); otherwise the EverDrive is checked first, then the Omega,
-  then the SuperCard. Reads and writes go to the driver of the cart found.
+- `diskio.c`: the EverDrive is checked first, then the Omega, then the
+  SuperCard (L+R at boot forced the SuperCard until 14.x; removed). Reads and writes go to the driver of the cart found.
 - `ui.c`: the SD card page of About credits the Omega and EverDrive drivers.
 - Tests: `tests/edgba_model.h` (EverDrive model), `EDGBA=1
   tests/build_runner.py`; `test_disk_glue.c` stubs the EverDrive driver (with
