@@ -114,7 +114,7 @@ def run(output_dir):
                     with dialog_response('askopenfilenames', (str(source),)):
                         app.files_button.invoke()
             app.scope_radios[int(recursive)].invoke()
-            app.rate_radios[int(rate == 44151)].invoke()
+            app.rate_radios[0 if rate == 44151 else 1].invoke()   # 44.1 kHz first (recommended)
             app.output_radios[{'replace': 0, 'beside': 1, 'folder': 2}[mode]].invoke()
             if destination is not None:
                 with dialog_response('askdirectory', str(destination)):
